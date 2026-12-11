@@ -1524,6 +1524,44 @@ class LTE:
             self, radius, wing_cutoff, continuum
         )
 
+    def calculate_band_coefficients(
+        self,
+        frequency_edges: "ArrayLike",
+        path_length: float,
+        wing_cutoff: float = 1000.0,
+        continuum: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        r"""Calculate LTE emission and absorption coefficients of bands.
+
+        For radiation transport models with a small number of frequency bands;
+        see :func:`~minplascalc.functions_radiation.band_coefficients`.
+
+        Parameters
+        ----------
+        frequency_edges : array_like
+            Frequencies that bound the bands, in Hz, in ascending order. N + 1
+            values define N adjoining bands.
+        path_length : float
+            A typical distance that radiation travels through the plasma, in
+            m. Zero gives the Planck mean absorption coefficient.
+        wing_cutoff : float, optional
+            Extent of each line in half widths. The default is 1000.
+        continuum : bool, optional
+            Include continuum radiation (default True).
+
+        Returns
+        -------
+        emission : numpy.ndarray
+            Emission coefficient of each band, in
+            :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
+        absorption : numpy.ndarray
+            Mean absorption coefficient of each band, in
+            :math:`\text{m}^{-1}`.
+        """
+        return functions_radiation.band_coefficients(
+            self, frequency_edges, path_length, wing_cutoff, continuum
+        )
+
 
 class LTEWithoutElectrons(LTE):
     """LTE mixture class specifically for cases without electrons."""

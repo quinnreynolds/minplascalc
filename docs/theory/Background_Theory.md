@@ -440,3 +440,26 @@ The two published calculations for nitrogen differ from each other by nearly a f
 **Results are only as good as the line data.** The comparisons above use line data from the NIST Atomic Spectra Database, which gives transition probabilities for very few Ar+ lines below 200 nm (10, against about 2000 in the calculated line lists of Kurucz). This is why argon is far too low above about 15000 K. Using Kurucz's Ar+ and Ar++ lines instead raises the result for pure argon at 20000 K, compared with Boulos et al, from 0.27 to 0.86 for an optically thin plasma, and from 0.49 to 0.86 at a radius of 2 mm. For argon with 1 % copper at 23000 K it raises the range from 0.11 to 0.44 up to 0.45 to 0.70, and using Kurucz's Cu+ and Cu++ lines as well raises it further, to 0.45 to 0.79. Up to 13000 K the two sources agree within a few percent. Check the line data of the important species before relying on results at high temperature.
 
 Molecular bands are not included, so results are also too low where molecules are present, roughly below 8000 K for air.
+
+#### Frequency bands
+
+Radiation transport models often split the spectrum into a few frequency bands, each with a constant absorption coefficient. For a band {math}`b`, minplascalc chooses the coefficient {math}`\kappa_b` so that a uniform layer of thickness {math}`L` emits as much in that band as it would with the full spectrum. The emission coefficient {math}`\epsilon_b` of the band then follows from Kirchhoff's law:
+
+```{math}
+e^{-\kappa_b L} = \frac{\int_b B_\nu \, e^{-\kappa'_\nu L} \, d\nu}{\int_b B_\nu \, d\nu},
+\qquad
+\epsilon_b = \kappa_b \int_b B_\nu \, d\nu
+```
+
+The user gives the frequencies that bound the bands, and a path length {math}`L` that is typical of the distance radiation travels through the plasma, such as the radius of an arc:
+
+```python
+emission, absorption = mixture.calculate_band_coefficients(
+    frequency_edges=[3e13, 7.5e14, 1.5e15, 3e15, 1e16],  # Hz, four bands
+    path_length=1e-3,  # m
+)
+```
+
+The path length matters a great deal, because absorption varies enormously within a band. For argon at 15000 K and atmospheric pressure, the absorption coefficient of the band from 100 nm to 200 nm is 18 m{math}`^{-1}` for {math}`L = 0`, 0.87 m{math}`^{-1}` for 1 mm and 0.31 m{math}`^{-1}` for 10 mm.
+
+A path length of zero gives the Planck mean absorption coefficient, and the emission of an optically thin plasma. For very long paths {math}`\kappa_b` approaches the smallest absorption coefficient in the band, because only the most transparent frequencies still get through. This is not the Rosseland mean.

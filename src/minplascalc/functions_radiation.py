@@ -70,6 +70,10 @@ _CROSS_SECTION_BINS = numpy.geomspace(0.5, 500, 3501) * u.eV_to_J
 _MIN_FREQUENCY = 1e10
 _CONTINUUM_POINTS = 4000
 
+# Extra points in each band of a band model, for bands that are narrow or lie
+# outside the range of that grid.
+_BAND_POINTS = 200
+
 # Largest squared effective quantum number used in the width estimates. Levels
 # close to (or above) the ionisation limit would otherwise give unbounded
 # widths.
@@ -1352,6 +1356,27 @@ def spectral_emission_coefficient(
     return emission * u.c / wavelengths**2
 
 
+def _integration_frequencies(
+    mix: "LTE", lines: _SpectralLines, wing_cutoff: float
+) -> numpy.ndarray:
+    """Frequency grid for integrating over the whole spectrum, in Hz."""
+    # Emission is negligible 40 kT above the highest ionisation energy.
+    # Electrons have none, and some molecular ions list it as infinite.
+    ionisation_energies = [
+        getattr(species, "ionisation_energy", 0.0) for species in mix.species
+    ]
+    highest_energy = max(e for e in ionisation_energies if numpy.isfinite(e))
+    frequencies = numpy.union1d(
+        numpy.geomspace(
+            _MIN_FREQUENCY,
+            (highest_energy + 40 * u.k_b * mix.T) / u.h,
+            _CONTINUUM_POINTS,
+        ),
+        _line_resolving_frequencies(lines, wing_cutoff),
+    )
+    return frequencies[frequencies >= _MIN_FREQUENCY]
+
+
 def net_emission_coefficient(
     mix: "LTE",
     radius: "ArrayLike",
@@ -1409,21 +1434,7 @@ def net_emission_coefficient(
         raise ValueError("Radius must be finite and not negative.")
 
     lines = _spectral_lines(mix)
-    # Emission is negligible 40 kT above the highest ionisation energy.
-    # Electrons have none, and some molecular ions list it as infinite.
-    ionisation_energies = [
-        getattr(species, "ionisation_energy", 0.0) for species in mix.species
-    ]
-    highest_energy = max(e for e in ionisation_energies if numpy.isfinite(e))
-    frequencies = numpy.union1d(
-        numpy.geomspace(
-            _MIN_FREQUENCY,
-            (highest_energy + 40 * u.k_b * mix.T) / u.h,
-            _CONTINUUM_POINTS,
-        ),
-        _line_resolving_frequencies(lines, wing_cutoff),
-    )
-    frequencies = frequencies[frequencies >= _MIN_FREQUENCY]
+    frequencies = _integration_frequencies(mix, lines, wing_cutoff)
     emission, kappa = _spectrum(
         mix, frequencies, lines, wing_cutoff, continuum
     )
@@ -1435,3 +1446,163 @@ def net_emission_coefficient(
         ]
     ).reshape(radius.shape)
     return float(result) if result.ndim == 0 else result
+
+
+def _mean_absorption(
+    frequencies: numpy.ndarray,
+    weights: numpy.ndarray,
+    kappa: numpy.ndarray,
+    path_length: float,
+) -> float:
+    """Absorption coefficient of a grey gas that transmits like the spectrum.
+
+    Parameters
+    ----------
+    frequencies : numpy.ndarray
+        Frequencies across the band, in ascending order, in Hz.
+    weights : numpy.ndarray
+        Weight of each frequency, proportional to the blackbody radiance.
+    kappa : numpy.ndarray
+        Absorption coefficient at each frequency, in m^-1.
+    path_length : float
+        Path length, in m. Zero gives the weighted mean of ``kappa``.
+
+    Returns
+    -------
+    float
+        Mean absorption coefficient, in m^-1.
+    """
+    total = trapezoid(weights, frequencies)
+
+    def average(values):
+        return trapezoid(weights * values, frequencies) / total
+
+    if path_length == 0:
+        return average(kappa)
+    with numpy.errstate(over="ignore"):
+        absorbed = average(-numpy.expm1(-kappa * path_length))
+        if absorbed < 0.5:
+            return -numpy.log1p(-absorbed) / path_length
+        # Little gets through. Take out the most transparent frequency first,
+        # so that the transmitted fraction cannot underflow to zero.
+        lowest = kappa[weights > 1e-30].min()
+        transmitted = average(
+            numpy.exp(-numpy.maximum(kappa - lowest, 0) * path_length)
+        )
+    return lowest - numpy.log(transmitted) / path_length
+
+
+def band_coefficients(
+    mix: "LTE",
+    frequency_edges: "ArrayLike",
+    path_length: float,
+    wing_cutoff: float = 1000.0,
+    continuum: bool = True,
+) -> tuple[numpy.ndarray, numpy.ndarray]:
+    r"""
+    Compute LTE emission and absorption coefficients of frequency bands.
+
+    For use in radiation transport models that treat the spectrum as a small
+    number of bands, each with a constant absorption coefficient.
+
+    Parameters
+    ----------
+    mix : LTE
+        Plasma mixture object containing species and temperature information.
+    frequency_edges : array_like
+        Frequencies that bound the bands, in Hz, in ascending order. N + 1
+        values define N adjoining bands.
+    path_length : float
+        A typical distance that radiation travels through the plasma, such as
+        the radius of an arc, in m. See the notes.
+    wing_cutoff : float, optional
+        Each line contributes out to this many half widths from its centre.
+        The default is 1000.
+    continuum : bool, optional
+        Include continuum radiation (default True). Set to False for the
+        spectral lines alone.
+
+    Returns
+    -------
+    emission : numpy.ndarray
+        Emission coefficient of each band, integrated over its frequencies, in
+        :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
+    absorption : numpy.ndarray
+        Mean absorption coefficient of each band, in :math:`\text{m}^{-1}`.
+
+    Notes
+    -----
+    The absorption coefficient :math:`\kappa_b` of a band is chosen so that a
+    uniform layer of thickness :math:`L` (the path length) emits as much in
+    that band as it would with the full spectrum:
+
+    .. math::
+
+        e^{-\kappa_b L} = \frac{\int_b B_\nu \, e^{-\kappa'_\nu L}
+            \, d\nu}{\int_b B_\nu \, d\nu}
+
+    with the absorption coefficient :math:`\kappa'_\nu` of
+    :func:`absorption_coefficient`, which also lists the approximations made.
+    The emission coefficient follows from Kirchhoff's law,
+
+    .. math::
+
+        \epsilon_b = \kappa_b \int_b B_\nu \, d\nu
+
+    so that emission and absorption balance in equilibrium with radiation.
+
+    A path length of zero gives the Planck mean absorption coefficient, and
+    the emission of an optically thin plasma. As the path length grows
+    :math:`\kappa_b` falls, towards the smallest value of
+    :math:`\kappa'_\nu` in the band. This is not the Rosseland mean.
+    """
+    edges = numpy.asarray(frequency_edges, dtype=numpy.float64)
+    if (
+        edges.ndim != 1
+        or edges.size < 2
+        or not numpy.all(numpy.isfinite(edges) & (edges > 0))
+        or numpy.any(numpy.diff(edges) <= 0)
+    ):
+        raise ValueError(
+            "Band edges must be two or more positive frequencies in "
+            "ascending order."
+        )
+    if not (numpy.isfinite(path_length) and path_length >= 0):
+        raise ValueError("Path length must be finite and not negative.")
+
+    lines = _spectral_lines(mix)
+    frequencies = numpy.unique(
+        numpy.concatenate(
+            [_integration_frequencies(mix, lines, wing_cutoff)]
+            + [
+                numpy.geomspace(low, high, _BAND_POINTS)
+                for low, high in zip(edges[:-1], edges[1:])
+            ]
+            + [edges]
+        )
+    )
+    frequencies = frequencies[
+        (frequencies >= edges[0]) & (frequencies <= edges[-1])
+    ]
+    _, kappa = _spectrum(mix, frequencies, lines, wing_cutoff, continuum)
+    log_planck = _log_planck_frequency(mix.T, frequencies)
+
+    emission = numpy.empty(edges.size - 1)
+    absorption = numpy.empty(edges.size - 1)
+    starts = numpy.searchsorted(frequencies, edges[:-1], "left")
+    stops = numpy.searchsorted(frequencies, edges[1:], "right")
+    for i, (start, stop) in enumerate(zip(starts, stops)):
+        band = slice(start, stop)
+        # Scaled by the largest value, as the Planck function underflows in
+        # bands at very high frequency.
+        peak = log_planck[band].max()
+        weights = numpy.exp(log_planck[band] - peak)
+        absorption[i] = _mean_absorption(
+            frequencies[band], weights, kappa[band], path_length
+        )
+        emission[i] = (
+            absorption[i]
+            * numpy.exp(peak)
+            * trapezoid(weights, frequencies[band])
+        )
+    return emission, absorption
