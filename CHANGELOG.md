@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ions and neutrals. Pass `continuum=False` for the lines alone. Molecular bands
   are not included, and `calculate_total_emission_coefficient()` still counts
   lines only.
+- Optional photoionisation cross sections for atoms and ions
+  (`photoionisation_cross_sections` in species files), used for continuum
+  radiation in place of the hydrogen-like estimate.
 
 ### Fixed
 

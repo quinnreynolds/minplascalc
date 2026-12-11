@@ -370,6 +370,27 @@ with {math}`C_2 = 3.42 \times 10^{-43}` J m K{math}`^{-3/2}` sr{math}`^{-1}`.
 
 For argon at atmospheric pressure between 7000 K and 15000 K, the emission from 200 nm to 2500 nm (lines and continuum together) is within 20 % of the values calculated by Menart et al (1996). The hydrogen-like cross sections are a much rougher approximation for individual wavelengths: compared with the air continuum of Naghizadeh-Kashani et al (2002), differences of a factor of two to three are common, and in the far ultraviolet around 60 nm, where ground state nitrogen is ionised, absorption is about six times too low. Photodetachment of negative ions and photo-absorption by molecules are not included.
 
+##### Tabulated cross sections
+
+In place of the hydrogen-like estimate, a species file can give the cross sections of the low-lying states of an atom or ion, in `photoionisation_cross_sections`. For example, for the ground state of argon (shortened to three points):
+
+```json
+"photoionisation_cross_sections": [
+  {
+    "statistical_weight": 1,
+    "energy": 0.0,
+    "photon_energies": [2.525e-18, 3.07e-18, 4.19e-18],
+    "cross_sections": [2.98e-21, 3.64e-21, 4.14e-21]
+  }
+]
+```
+
+Each entry is one bound state, with its statistical weight, its energy above the ground state (J), and its cross sections (m{math}`^2`) at a series of photon energies (J) that starts at the ionisation threshold of the state. The photon energies and cross sections may be left out, and the state then gets the hydrogen-like estimate. The list replaces the estimate for the whole species, so it should include every low-lying state.
+
+As with other species data, it is up to the user to obtain the cross sections. One source is TOPbase, the database of the Opacity Project (Cunto et al, 1993), which covers many elements up to calcium.
+
+Its calculated cross sections are far better than the estimate for individual states: for the ground state of argon the TOPbase cross section is about four times larger, and for singly charged magnesium about twenty times smaller. In tests on argon, air and two mixtures of carbon, oxygen, silicon and magnesium between 7000 K and 20000 K, using TOPbase changed the optically thin emission by no more than 10 %, but the net emission at radii from 0.1 mm to 10 cm by factors between 0.73 and 1.6. The published data used for the comparisons below cannot tell which is more accurate: agreement improves in some places and worsens in others. The comparisons below use the hydrogen-like estimate.
+
 #### Net emission coefficient
 
 Much of the radiation emitted by a plasma, particularly in the strong ultraviolet lines, is absorbed again close to where it started. The net emission coefficient is a common way to allow for this. It is the emission minus the absorption at the centre of a sphere of radius {math}`R` and uniform temperature:

@@ -12,6 +12,9 @@ List of bibliographic references used in this project:
 Articles
 --------
 
+.. [Cunto1993] W. Cunto, C. Mendoza, F. Ochsenbein, and C. J. Zeippen; TOPbase
+  at the CDS. *Astronomy and Astrophysics*, 1993, 275, L5-L8.
+
 .. [Reynolds2025] Q. G. Reynolds, B. Bowman, M. W. Erwee, I. J. Geldenhuys,
    C. Sandrock, G. A. Venter, B. S. Xakalashe, and J. Zietsman; Plasma soup for the
    pyrometallurgist's soul. *Journal of the Southern African Institute of Mining and

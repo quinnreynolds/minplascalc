@@ -61,6 +61,10 @@ _ELECTRON_NEUTRAL_EMISSION = (
 # level lists are incomplete close to the ionisation limit.
 _CONTINUUM_N_EFF = 3.5
 
+# Photon energy bins (J) onto which tabulated photoionisation cross sections
+# are averaged. About 0.2 % wide, which resolves the resonances well enough.
+_CROSS_SECTION_BINS = numpy.geomspace(0.5, 500, 3501) * u.eV_to_J
+
 # Frequency grid for integrating over the whole spectrum: lowest frequency (Hz)
 # and number of logarithmically spaced points added between the lines.
 _MIN_FREQUENCY = 1e10
@@ -749,6 +753,110 @@ def _continuum_limit(core_charge: int) -> float:
     return core_charge**2 * _RYDBERG / _CONTINUUM_N_EFF**2
 
 
+def _bin_average(
+    photon_energy: numpy.ndarray,
+    cross_section: numpy.ndarray,
+    edges: numpy.ndarray,
+) -> numpy.ndarray:
+    """Average a tabulated cross section over bins, keeping its integral.
+
+    The cross section is linear between the tabulated points, zero below the
+    first (the ionisation threshold), and falls off as the photon energy to
+    the power -3 above the last.
+    """
+    if edges[-1] > photon_energy[-1]:
+        tail = numpy.geomspace(photon_energy[-1], edges[-1], 200)[1:]
+        cross_section = numpy.concatenate(
+            [
+                cross_section,
+                cross_section[-1] * (photon_energy[-1] / tail) ** 3,
+            ]
+        )
+        photon_energy = numpy.concatenate([photon_energy, tail])
+    step = numpy.diff(photon_energy)
+    mean = 0.5 * (cross_section[1:] + cross_section[:-1])
+    integral = numpy.concatenate([[0.0], numpy.cumsum(mean * step)])
+    slope = numpy.divide(
+        numpy.diff(cross_section),
+        step,
+        out=numpy.zeros_like(step),
+        where=step > 0,
+    )
+    # Integral from the threshold up to each bin edge, exact within a segment.
+    x = numpy.clip(edges, photon_energy[0], photon_energy[-1])
+    i = numpy.clip(
+        numpy.searchsorted(photon_energy, x, "right") - 1, 0, step.size - 1
+    )
+    dx = x - photon_energy[i]
+    at_edges = integral[i] + dx * (cross_section[i] + 0.5 * slope[i] * dx)
+    return numpy.diff(at_edges) / numpy.diff(edges)
+
+
+def _cross_section_table(
+    species: "Species",
+) -> tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]:
+    """Tabulated photoionisation data of a species on the common energy bins.
+
+    Only states bound more tightly than the continuum limit are kept, as the
+    rest are part of the electron-ion continuum. States given without cross
+    sections get the hydrogen-like estimate. The result is cached on the
+    species.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Statistical weights, energies of the states (J), and cross sections
+        (m^2) with one row per state and one column per bin.
+    """
+    data = species.photoionisation_cross_sections  # type: ignore[attr-defined]
+    cached = getattr(species, "_cross_section_cache", None)
+    if cached is not None and cached[0] is data:
+        return cached[1]
+    core_charge = max(species.charge_number + 1, 1)
+    limit = _continuum_limit(core_charge)
+    ionisation_energy = species.ionisation_energy  # type: ignore[attr-defined]
+    weights, energies, rows = [], [], []
+    for state in data:
+        tabulated = "cross_sections" in state
+        if tabulated != ("photon_energies" in state):
+            raise ValueError(
+                f"{species.name}: a photoionisation state needs both "
+                "photon_energies and cross_sections, or neither."
+            )
+        if tabulated:
+            threshold = state["photon_energies"][0]
+        else:
+            threshold = ionisation_energy - state["energy"]
+        if threshold < limit:
+            continue
+        if tabulated:
+            photon_energy = numpy.asarray(state["photon_energies"], float)
+            cross_section = numpy.asarray(state["cross_sections"], float)
+        else:
+            # The value at the threshold is enough: _bin_average continues it
+            # as the photon energy to the power -3, as Kramers' formula does.
+            photon_energy = numpy.array([threshold])
+            cross_section = numpy.array(
+                [
+                    _KRAMERS_CROSS_SECTION
+                    * numpy.sqrt(_RYDBERG / threshold)
+                    / core_charge
+                ]
+            )
+        weights.append(state["statistical_weight"])
+        energies.append(state["energy"])
+        rows.append(
+            _bin_average(photon_energy, cross_section, _CROSS_SECTION_BINS)
+        )
+    result = (
+        numpy.array(weights, dtype=float),
+        numpy.array(energies, dtype=float),
+        numpy.array(rows).reshape(len(rows), _CROSS_SECTION_BINS.size - 1),
+    )
+    species._cross_section_cache = (data, result)  # type: ignore[attr-defined]
+    return result
+
+
 def _photoionisation_absorption(
     species: "Species",
     number_density: float,
@@ -758,9 +866,11 @@ def _photoionisation_absorption(
 ) -> numpy.ndarray:
     r"""Absorption by photoionisation from the low-lying levels of a species.
 
-    Each level with a binding energy :math:`I_k` above the continuum limit is
-    given the hydrogen-like (Kramers) cross section (equation 8.84 of
-    [Boulos1994]_, with a Gaunt factor of one):
+    If the species has tabulated cross sections
+    (``photoionisation_cross_sections``), they are used. Otherwise each level
+    with a binding energy :math:`I_k` above the continuum limit is given the
+    hydrogen-like (Kramers) cross section (equation 8.84 of [Boulos1994]_,
+    with a Gaunt factor of one):
 
     .. math::
 
@@ -790,6 +900,18 @@ def _photoionisation_absorption(
         Absorption coefficient before the correction for induced emission, in
         m^-1. Zero for species without energy level data.
     """
+    if getattr(species, "photoionisation_cross_sections", None) is not None:
+        g, energy, table = _cross_section_table(species)
+        population = (
+            number_density * g * numpy.exp(-energy / (u.k_b * T)) / partition
+        )
+        centres = numpy.sqrt(
+            _CROSS_SECTION_BINS[1:] * _CROSS_SECTION_BINS[:-1]
+        )
+        return numpy.interp(
+            u.h * frequencies, centres, population @ table, left=0, right=0
+        )
+
     level_energies = getattr(species, "_level_energies", numpy.empty(0))
     if level_energies.size == 0:
         return numpy.zeros_like(frequencies)
@@ -827,7 +949,8 @@ def _continuum_absorption(
     Three processes are included, all in LTE and related to the matching
     emission by Kirchhoff's law.
 
-    * Photoionisation from low-lying levels, summed level by level (see
+    * Photoionisation from low-lying levels, summed level by level, using
+      tabulated cross sections where a species has them (see
       `_photoionisation_absorption`).
     * Electron-ion processes: free-free transitions, and photoionisation from
       the high levels, treated as a continuous distribution. Together their

@@ -214,6 +214,9 @@ class Species(BaseSpecies):
             for key, value in self.__dict__.items()
             if not key.startswith("_")
         }
+        # Optional data is left out when there is none.
+        if data.get("photoionisation_cross_sections") is None:
+            data.pop("photoionisation_cross_sections", None)
         path = datafile if datafile else self.name + ".json"
         with open(path, "w") as f:
             json.dump(data, f, indent=4)
@@ -236,6 +239,7 @@ class Monatomic(Species):
         | None,
         emission_lines: list[tuple[float, float, float]],
         sources: list[str],
+        photoionisation_cross_sections: list[dict] | None = None,
     ):
         r"""Class for monatomic plasma species (single atoms and ions).
 
@@ -278,6 +282,28 @@ class Monatomic(Species):
             and the energy of its upper level in :math:`\text{J}`.
         sources : list of str
             Each entry represents a reference from which the data was obtained.
+        photoionisation_cross_sections : list of dict, optional
+            Photoionisation data, used for continuum radiation in place of the
+            hydrogen-like estimate. Each entry describes one bound state:
+
+            * ``statistical_weight``: statistical weight of the state.
+            * ``energy``: its energy above the ground state, in
+              :math:`\text{J}`.
+            * ``photon_energies`` (optional): photon energies in
+              :math:`\text{J}`, in ascending order, starting at the ionisation
+              threshold of the state.
+            * ``cross_sections`` (optional): cross sections at those photon
+              energies, in :math:`\text{m}^2`.
+
+            Cross sections are interpolated linearly, and fall off as the
+            photon energy to the power -3 above the last point. A state given
+            without the last two entries gets the hydrogen-like estimate.
+
+            The list replaces the estimate for the whole species, so it should
+            include every low-lying state (effective principal quantum number
+            up to 3.5; any others are ignored). It need not match
+            ``energy_levels``: sources such as TOPbase [Cunto1993]_ often
+            combine several levels into one state.
         """
         super().__init__(
             name,
@@ -294,6 +320,9 @@ class Monatomic(Species):
         self.ionisation_energy = ionisation_energy
         self.energy_levels = deepcopy(energy_levels)
         self.sources = deepcopy(sources)
+        self.photoionisation_cross_sections = deepcopy(
+            photoionisation_cross_sections
+        )
 
         # Degeneracies g_i = 2 J_i + 1 and level energies E_i as contiguous
         # arrays, so the electronic sums are one vectorised exp and one dot
@@ -1236,6 +1265,7 @@ def from_file(datafile: str | Path) -> Monatomic | Diatomic | Polyatomic:
             species_data["electron_cross_section"],
             species_data["emission_lines"],
             species_data["sources"],
+            species_data.get("photoionisation_cross_sections"),
         )
     elif number_atoms == 2:
         return Diatomic(
