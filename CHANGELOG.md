@@ -9,12 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Spectral absorption and emission coefficients for spectral lines:
+- Spectral absorption and emission coefficients:
   `LTE.calculate_absorption_coefficient(wavelengths)` and
   `LTE.calculate_spectral_emission_coefficient(wavelengths)`. Lines have Voigt
   profiles with Doppler, natural, resonance, van der Waals and electron impact
-  (Stark) broadening; the pressure broadening widths are estimates. Continuum
-  radiation and molecular bands are not included.
+  (Stark) broadening; the pressure broadening widths are estimates.
+- Continuum radiation in the spectral coefficients: photoionisation and
+  recombination with hydrogen-like cross sections, and free-free radiation near
+  ions and neutrals. Pass `continuum=False` for the lines alone. Molecular bands
+  are not included, and `calculate_total_emission_coefficient()` still counts
+  lines only.
 
 ### Fixed
 

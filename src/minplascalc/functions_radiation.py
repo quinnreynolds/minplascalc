@@ -1,7 +1,8 @@
 """Radiation functions module.
 
-Spectral quantities are for spectral lines only: continuum radiation and
-molecular bands are not included. Wavelengths are vacuum wavelengths.
+Spectral quantities include spectral lines and the continuum from free-free
+and free-bound transitions. Molecular bands are not included. Wavelengths are
+vacuum wavelengths.
 """
 
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from numba import njit  # type: ignore
 from scipy.special import voigt_profile  # type: ignore
 
 from minplascalc import units as u
+from minplascalc.functions_transport import Qe
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
@@ -22,6 +24,41 @@ if TYPE_CHECKING:
 # Bohr radius (m) and Rydberg energy (J).
 _BOHR_RADIUS = 4 * u.pi * u.epsilon_0 * u.hbar**2 / (u.m_e * u.e**2)
 _RYDBERG = u.hbar**2 / (2 * u.m_e * _BOHR_RADIUS**2)
+
+# Photoionisation cross section of the hydrogen-like ground state at threshold,
+# in Kramers' approximation (m^2).
+_FINE_STRUCTURE = u.e**2 / (4 * u.pi * u.epsilon_0 * u.hbar * u.c)
+_KRAMERS_CROSS_SECTION = (
+    64 * u.pi * _FINE_STRUCTURE * _BOHR_RADIUS**2 / (3 * numpy.sqrt(3))
+)
+
+# Constant in the electron-ion continuum emission coefficient (equation 8.87 of
+# [Boulos1994]_), 5.44e-52 J.m^3.K^0.5.sr^-1.
+_ELECTRON_ION_EMISSION = (
+    16
+    * u.pi
+    * u.e**6
+    / (
+        3
+        * u.c**3
+        * numpy.sqrt(6 * u.pi * u.m_e**3 * u.k_b)
+        * (4 * u.pi * u.epsilon_0) ** 3
+    )
+)
+
+# Constant in the electron-neutral free-free emission coefficient
+# (equation 8.99 of [Boulos1994]_), 3.42e-43 J.m.K^-1.5.sr^-1.
+_ELECTRON_NEUTRAL_EMISSION = (
+    32
+    * u.e**2
+    / (3 * u.c**3 * 4 * u.pi * u.epsilon_0)
+    * (u.k_b / (2 * u.pi * u.m_e)) ** 1.5
+)
+
+# Bound levels with a larger effective quantum number than this are not summed
+# one by one in the continuum, but treated as a continuous distribution. The
+# level lists are incomplete close to the ionisation limit.
+_CONTINUUM_N_EFF = 3.5
 
 # Largest squared effective quantum number used in the width estimates. Levels
 # close to (or above) the ionisation limit would otherwise give unbounded
@@ -694,6 +731,175 @@ def _line_resolving_frequencies(
     return numpy.unique(frequencies[frequencies > 0])
 
 
+def _continuum_limit(core_charge: int) -> float:
+    """Binding energy below which levels are treated as continuous, in J."""
+    return core_charge**2 * _RYDBERG / _CONTINUUM_N_EFF**2
+
+
+def _photoionisation_absorption(
+    species: "Species",
+    number_density: float,
+    T: float,
+    partition: float,
+    frequencies: numpy.ndarray,
+) -> numpy.ndarray:
+    r"""Absorption by photoionisation from the low-lying levels of a species.
+
+    Each level with a binding energy :math:`I_k` above the continuum limit is
+    given the hydrogen-like (Kramers) cross section (equation 8.84 of
+    [Boulos1994]_, with a Gaunt factor of one):
+
+    .. math::
+
+        \sigma_k(\nu) = \frac{64 \pi \alpha a_0^2}{3 \sqrt{3}}
+            \frac{n_*}{z^2} \left( \frac{I_k}{h \nu} \right)^3,
+        \qquad
+        n_* = z \sqrt{\frac{E_H}{I_k}},
+        \qquad
+        h \nu \ge I_k
+
+    Parameters
+    ----------
+    species : Species
+        The absorbing atom or ion.
+    number_density : float
+        Number density of the species, in m^-3.
+    T : float
+        Temperature, in K.
+    partition : float
+        Internal partition function of the species at T.
+    frequencies : numpy.ndarray
+        Frequencies, in Hz.
+
+    Returns
+    -------
+    numpy.ndarray
+        Absorption coefficient before the correction for induced emission, in
+        m^-1. Zero for species without energy level data.
+    """
+    level_energies = getattr(species, "_level_energies", numpy.empty(0))
+    if level_energies.size == 0:
+        return numpy.zeros_like(frequencies)
+    core_charge = max(species.charge_number + 1, 1)
+    binding = species.ionisation_energy - level_energies
+    included = binding >= _continuum_limit(core_charge)
+    binding = binding[included]
+    population = (
+        number_density
+        * species._degeneracies[included]  # type: ignore[attr-defined]
+        * numpy.exp(-level_energies[included] / (u.k_b * T))
+        / partition
+    )
+    # Cross section times population, without the (h nu)^-3 dependence.
+    strength = (
+        population
+        * _KRAMERS_CROSS_SECTION
+        * numpy.sqrt(_RYDBERG / binding)
+        / core_charge
+        * binding**3
+    )
+    order = numpy.argsort(binding)
+    cumulative = numpy.concatenate([[0.0], numpy.cumsum(strength[order])])
+
+    photon_energy = u.h * frequencies
+    open_levels = numpy.searchsorted(binding[order], photon_energy, "right")
+    return cumulative[open_levels] / photon_energy**3
+
+
+def _continuum_absorption(
+    mix: "LTE", frequencies: numpy.ndarray
+) -> numpy.ndarray:
+    r"""Absorption coefficient of the continuum.
+
+    Three processes are included, all in LTE and related to the matching
+    emission by Kirchhoff's law.
+
+    * Photoionisation from low-lying levels, summed level by level (see
+      `_photoionisation_absorption`).
+    * Electron-ion processes: free-free transitions, and photoionisation from
+      the high levels, treated as a continuous distribution. Together their
+      emission coefficient is (equations 8.87 and 8.96 of [Boulos1994]_, with
+      Gaunt factors of one)
+
+      .. math::
+
+          \varepsilon_\nu = C_1 \frac{n_e}{\sqrt{T}} \sum_i z_i^2 n_i
+              \exp\left( -\frac{h \nu - \min(h \nu, I_z)}{k_B T} \right)
+
+      where :math:`I_z` is the binding energy of the continuum limit.
+    * Electron-neutral free-free transitions (equations 8.99 and 8.101 of
+      [Boulos1994]_), using the electron collision cross sections in the
+      species data:
+
+      .. math::
+
+          \varepsilon_\nu = C_2 n_e T^{3/2} \sum_a n_a \bar{\sigma}_a
+              \left[ 1 + (1 + x)^2 \right] e^{-x},
+          \qquad
+          x = \frac{h \nu}{k_B T}
+
+    Parameters
+    ----------
+    mix : LTE
+        Plasma mixture object.
+    frequencies : numpy.ndarray
+        Frequencies, in Hz.
+
+    Returns
+    -------
+    numpy.ndarray
+        Absorption coefficient, corrected for induced emission, in m^-1.
+    """
+    T = mix.T
+    kbt = u.k_b * T
+    number_densities = mix._equilibrium_state().number_densities
+    densities, heavy_species = mix._get_species_for_iteration(number_densities)
+    electron_density = float(number_densities[len(heavy_species) :].sum())
+
+    photon_energy = u.h * frequencies
+    x = photon_energy / kbt
+    bound_free = numpy.zeros_like(frequencies)
+    # Emission coefficient divided by exp(-x), so that it cannot underflow.
+    emission = numpy.zeros_like(frequencies)
+    for density, species in zip(densities, heavy_species):
+        charge = species.charge_number
+        if charge >= 0:
+            bound_free += _photoionisation_absorption(
+                species,
+                density,
+                T,
+                species.internal_partition_function(T, 0),
+                frequencies,
+            )
+        if charge > 0:
+            limit = numpy.minimum(photon_energy, _continuum_limit(charge))
+            emission += (
+                _ELECTRON_ION_EMISSION
+                * electron_density
+                * density
+                * charge**2
+                / numpy.sqrt(T)
+                * numpy.exp(limit / kbt)
+            )
+        elif charge == 0 and species.electron_cross_section is not None:
+            # Average weighted by x^2 exp(-x), which is the s = 1 integral.
+            cross_section = Qe(species, 1, 1, T)
+            emission += (
+                _ELECTRON_NEUTRAL_EMISSION
+                * electron_density
+                * density
+                * cross_section
+                * T**1.5
+                * (1 + (1 + x) ** 2)
+            )
+
+    # B_nu = (2 h nu^3 / c^2) exp(-x) / (1 - exp(-x)).
+    induced = -numpy.expm1(-x)
+    return induced * (
+        bound_free + emission * u.c**2 / (2 * u.h * frequencies**3)
+    )
+
+
 def _planck_wavelength(T: float, wavelengths: numpy.ndarray) -> numpy.ndarray:
     """Blackbody spectral radiance per unit wavelength, in W.m^-3.sr^-1."""
     x = u.h * u.c / (wavelengths * u.k_b * T)
@@ -701,13 +907,16 @@ def _planck_wavelength(T: float, wavelengths: numpy.ndarray) -> numpy.ndarray:
 
 
 def absorption_coefficient(
-    mix: "LTE", wavelengths: "ArrayLike", wing_cutoff: float = 1000.0
+    mix: "LTE",
+    wavelengths: "ArrayLike",
+    wing_cutoff: float = 1000.0,
+    continuum: bool = True,
 ) -> numpy.ndarray:
     r"""
     Compute the LTE spectral absorption coefficient of the plasma.
 
-    Only spectral lines are included: there is no continuum or molecular band
-    absorption yet.
+    Includes spectral lines and the free-free and free-bound continuum. There
+    is no molecular band or molecular photo-absorption yet.
 
     Parameters
     ----------
@@ -720,6 +929,9 @@ def absorption_coefficient(
         The default is 1000. The integrated emission is insensitive to this,
         but radiation escaping through optically thick plasma leaves mainly
         through the line wings and can depend on it noticeably.
+    continuum : bool, optional
+        Include continuum absorption (default True). Set to False for the
+        spectral lines alone.
 
     Returns
     -------
@@ -729,8 +941,8 @@ def absorption_coefficient(
 
     Notes
     -----
-    The absorption coefficient is the sum over all lines of the
-    frequency-integrated coefficient :math:`S` times the normalised line
+    The line part of the absorption coefficient is the sum over all lines of
+    the frequency-integrated coefficient :math:`S` times the normalised line
     profile :math:`\phi`:
 
     .. math::
@@ -753,6 +965,12 @@ def absorption_coefficient(
     are estimates from the energy level data, since the species data holds no
     measured widths; expect errors of a factor of two or more for individual
     lines. Line shifts and ion broadening are neglected.
+
+    The continuum is the sum of photoionisation (using hydrogen-like cross
+    sections at the energies of the levels in the species data) and free-free
+    absorption by electrons near ions and neutrals. Expect errors of a factor
+    of two or more where photoionisation dominates, mainly in the ultraviolet.
+    Photodetachment of negative ions is neglected.
     """
     wavelengths = numpy.asarray(wavelengths, dtype=numpy.float64)
     if not numpy.all(wavelengths > 0):
@@ -764,17 +982,23 @@ def absorption_coefficient(
     kappa[order] = _line_absorption(
         frequencies[order], _spectral_lines(mix), wing_cutoff
     )
+    if continuum:
+        kappa += _continuum_absorption(mix, frequencies)
     return kappa.reshape(wavelengths.shape)
 
 
 def spectral_emission_coefficient(
-    mix: "LTE", wavelengths: "ArrayLike", wing_cutoff: float = 1000.0
+    mix: "LTE",
+    wavelengths: "ArrayLike",
+    wing_cutoff: float = 1000.0,
+    continuum: bool = True,
 ) -> numpy.ndarray:
     r"""
     Compute the LTE spectral emission coefficient of the plasma.
 
     This is the optically thin emission per unit wavelength, from spectral
-    lines only. It follows from the absorption coefficient by Kirchhoff's law,
+    lines and the continuum. It follows from the absorption coefficient by
+    Kirchhoff's law,
     :math:`\varepsilon_\lambda = \kappa'_\lambda B_\lambda(T)`.
 
     Parameters
@@ -786,6 +1010,9 @@ def spectral_emission_coefficient(
     wing_cutoff : float, optional
         Each line contributes out to this many half widths from its centre.
         The default is 1000.
+    continuum : bool, optional
+        Include continuum emission (default True). Set to False for the
+        spectral lines alone.
 
     Returns
     -------
@@ -795,5 +1022,5 @@ def spectral_emission_coefficient(
         ``wavelengths``.
     """
     wavelengths = numpy.asarray(wavelengths, dtype=numpy.float64)
-    kappa = absorption_coefficient(mix, wavelengths, wing_cutoff)
+    kappa = absorption_coefficient(mix, wavelengths, wing_cutoff, continuum)
     return kappa * _planck_wavelength(mix.T, wavelengths)

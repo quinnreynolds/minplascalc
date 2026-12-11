@@ -1,4 +1,4 @@
-"""Tests for spectral line emission and absorption."""
+"""Tests for spectral emission and absorption."""
 
 import numpy as np
 import pytest
@@ -24,12 +24,14 @@ def oxygen():
 
 @pytest.mark.parametrize("T", [3000, 10000, 20000])
 def test_integrated_spectrum_matches_thin_emission(oxygen, T):
-    """With no absorption, the spectrum must add up to the line total."""
+    """With no absorption, the line spectrum must add up to the line total."""
     oxygen.T = T
     lines = rad._spectral_lines(oxygen)
     wavelengths = u.c / rad._line_resolving_frequencies(lines, 1000.0)[::-1]
 
-    spectrum = oxygen.calculate_spectral_emission_coefficient(wavelengths)
+    spectrum = oxygen.calculate_spectral_emission_coefficient(
+        wavelengths, continuum=False
+    )
 
     total = oxygen.calculate_total_emission_coefficient()
     assert lines.emission.sum() == pytest.approx(total, rel=1e-12)
@@ -156,3 +158,138 @@ def test_absorption_coefficient_without_lines():
 def test_absorption_coefficient_rejects_bad_wavelengths(oxygen, bad):
     with pytest.raises(ValueError, match="positive"):
         oxygen.calculate_absorption_coefficient([500 * NM, bad])
+
+
+def test_continuum_constants_match_boulos():
+    """Constants quoted with equations 8.87 and 8.99 of Boulos 1994."""
+    assert rad._ELECTRON_ION_EMISSION == pytest.approx(5.44692e-52, rel=1e-3)
+    assert rad._ELECTRON_NEUTRAL_EMISSION == pytest.approx(
+        3.4213e-43, rel=1e-3
+    )
+    # Hydrogen ground state photoionisation cross section (Kramers).
+    assert rad._KRAMERS_CROSS_SECTION == pytest.approx(7.91e-22, rel=1e-3)
+
+
+def _hydrogen_plasma(T):
+    """Hydrogen with every level of the first six shells, and no lines."""
+    rydberg = rad._RYDBERG
+    # One entry per shell, with statistical weight 2J + 1 = 2 n^2.
+    levels = [(n**2 - 0.5, rydberg * (1 - 1 / n**2)) for n in range(1, 7)]
+    common = dict(
+        stoichiometry={"H": 1},
+        molar_mass=1.008e-3,
+        polarisability=0.667e-30,
+        multiplicity=2,
+        effective_electrons=None,
+        electron_cross_section=None,
+        emission_lines=[],
+        sources=[],
+    )
+    atom = mpc.species.Monatomic(
+        name="H",
+        charge_number=0,
+        ionisation_energy=rydberg,
+        energy_levels=levels,
+        **common,
+    )
+    # One level so the partition function is 1. Its made-up ionisation energy
+    # keeps it from absorbing anywhere the tests look.
+    proton = mpc.species.Monatomic(
+        name="H+",
+        charge_number=1,
+        ionisation_energy=100 * rydberg,
+        energy_levels=[(0.0, 0.0)],
+        **common,
+    )
+    return mpc.mixture.LTE(
+        [atom, proton], [1, 0], T, 101325, 1e20, 1e-10, 1000
+    )
+
+
+def _continuum_emission_per_frequency(mix, frequencies):
+    wavelengths = u.c / frequencies
+    return (
+        rad._continuum_absorption(mix, frequencies)
+        * rad._planck_wavelength(mix.T, wavelengths)
+        * wavelengths**2
+        / u.c
+    )
+
+
+def _kramers_scale(mix):
+    """C1 n_e n_i / sqrt(T) for the hydrogen plasma."""
+    densities = mix.calculate_composition()
+    proton, electron = densities[1], densities[2]
+    return rad._ELECTRON_ION_EMISSION * electron * proton / np.sqrt(mix.T)
+
+
+@pytest.mark.parametrize("T", [8000, 15000])
+def test_hydrogen_continuum_is_flat_at_low_frequency(T):
+    """The Kramers-Unsold result: emission independent of frequency."""
+    mix = _hydrogen_plasma(T)
+    # Photon energies below the continuum limit of 1.11 eV.
+    frequencies = np.array([1e12, 1e13, 1e14, 2.5e14])
+
+    emission = _continuum_emission_per_frequency(mix, frequencies)
+
+    np.testing.assert_allclose(emission, _kramers_scale(mix), rtol=1e-6)
+
+
+@pytest.mark.parametrize("T", [8000, 15000])
+def test_hydrogen_continuum_matches_sum_over_all_shells(T):
+    """Level-by-level sum plus integral agrees with the infinite sum."""
+    mix = _hydrogen_plasma(T)
+    photon_energy = np.array([2.0, 5.0, 12.0, 20.0, 40.0]) * u.eV_to_J
+    kbt = u.k_b * T
+
+    n = np.arange(1, 100001)
+    binding = rad._RYDBERG / n**2
+    shells = 2 * binding / (n * kbt) * np.exp(binding / kbt)
+    expected = [
+        _kramers_scale(mix)
+        * np.exp(-energy / kbt)
+        # free-free, then recombination into every shell that can emit it
+        * (1 + shells[binding <= energy].sum())
+        for energy in photon_energy
+    ]
+
+    emission = _continuum_emission_per_frequency(mix, photon_energy / u.h)
+
+    np.testing.assert_allclose(emission, expected, rtol=0.02)
+
+
+def test_photoionisation_edge_in_oxygen(oxygen):
+    """Absorption steps up where the ground state can be ionised."""
+    oxygen.T = 10000
+    threshold = oxygen.species[2].ionisation_energy / u.h
+    below, above = rad._continuum_absorption(
+        # 0.99 is below every fine-structure level of the ground term.
+        oxygen,
+        np.array([0.99, 1.001]) * threshold,
+    )
+    assert above > 5 * below
+
+
+@pytest.mark.parametrize("T", [1000, 5000, 30000])
+def test_continuum_is_finite_and_positive(oxygen, T):
+    oxygen.T = T
+    kappa = rad._continuum_absorption(oxygen, np.logspace(11, 18, 500))
+    assert np.all(np.isfinite(kappa))
+    assert np.all(kappa >= 0)
+
+
+def test_continuum_can_be_switched_off(oxygen):
+    oxygen.T = 10000
+    wavelengths = np.linspace(100 * NM, 900 * NM, 500)
+
+    total = oxygen.calculate_absorption_coefficient(wavelengths)
+    lines = oxygen.calculate_absorption_coefficient(
+        wavelengths, continuum=False
+    )
+
+    np.testing.assert_allclose(
+        total - lines,
+        rad._continuum_absorption(oxygen, u.c / wavelengths),
+        rtol=1e-8,
+        atol=1e-12 * total.max(),
+    )

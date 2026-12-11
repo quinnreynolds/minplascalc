@@ -37,12 +37,12 @@ Things you <b>can</b> calculate with minplascalc:
 - Equilibrium plasma composition in terms of number densities of a specified mixture of species, using the principle of Gibbs free energy minimisation at a specified temperature and pressure
 - Thermodynamic properties at LTE: density {math}`\rho`, (relative) enthalpy {math}`H`, and heat capacity {math}`C_P`.
 - Transport properties at LTE: viscosity {math}`\mu`, electrical conductivity {math}`\sigma`, and thermal conductivity {math}`\kappa`.
-- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`, and spectral emission and absorption coefficients of spectral lines.
+- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`, and spectral emission and absorption coefficients including spectral lines and continuum radiation.
 
 Things you <b>can't</b> calculate with minplascalc:
 
 - Compositions or thermophysical properties of two-temperature or other non-equilibrium plasmas.
-- Continuum or molecular band radiation, or effective (net) emission coefficients.
+- Molecular band radiation, or effective (net) emission coefficients.
 
 ## Plasma theory
 
@@ -306,7 +306,7 @@ This calculation is exposed to the user in the minplascalc API via a function ca
 
 ### Calculation of radiation properties
 
-Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered. minplascalc can calculate the total emission coefficient of an optically thin plasma, and the spectral emission and absorption coefficients of its spectral lines. It does not yet include continuum radiation, molecular bands, or effective emission coefficients that account for self-absorption.
+Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered. minplascalc can calculate the total emission coefficient of an optically thin plasma, and its spectral emission and absorption coefficients, including both spectral lines and continuum radiation. It does not yet include molecular bands, or effective emission coefficients that account for self-absorption.
 
 #### Total radiation emission coefficient
 
@@ -331,3 +331,35 @@ S_L = \frac{\lambda_L^2}{8 \pi} g_u A_L \frac{n_j}{Q_e^j} \exp \left( -\frac{E_l
 Here {math}`E_l` is the energy of the lower level of the line. The spectral emission coefficient follows from Kirchhoff's law, {math}`\epsilon_\nu = \kappa'_\nu B_\nu(T)`, where {math}`B_\nu` is the Planck function.
 
 Each profile is a Voigt function, combining Doppler broadening with natural, resonance, van der Waals and Stark broadening. The species data holds no measured line widths, so the pressure broadening widths are estimated from the energy levels and should be treated as good to a factor of two at best.
+
+#### Continuum radiation
+
+Free electrons also emit and absorb over a continuous range of wavelengths, either by changing speed near another particle (free-free) or by being captured by an ion (free-bound; the reverse process is photoionisation). minplascalc includes three contributions, following chapter 8 of Boulos et al (1994).
+
+Photoionisation from each low-lying level {math}`k` uses the hydrogen-like (Kramers) cross section, which is zero for photon energies below the binding energy of the level, {math}`I_k`:
+
+```{math}
+\sigma_k(\nu) = \frac{64 \pi \alpha a_0^2}{3 \sqrt{3}} \frac{n_*}{z^2} \left( \frac{I_k}{h \nu} \right)^3,
+\qquad
+n_* = z \sqrt{\frac{E_H}{I_k}}
+```
+
+The high levels, with {math}`n_* > 3.5`, are close together and incomplete in spectroscopic data, so they are treated as a continuous distribution. Together with free-free radiation near ions of charge {math}`z_j`, this gives the emission coefficient
+
+```{math}
+\epsilon_\nu = C_1 \frac{n_e}{\sqrt{T}} \sum_j z_j^2 n_j \exp \left( -\frac{h \nu - \min(h \nu, I_z)}{k_B T} \right)
+```
+
+where {math}`I_z` is the binding energy at {math}`n_* = 3.5` and {math}`C_1 = 5.44 \times 10^{-52}` J m{math}`^3` K{math}`^{1/2}` sr{math}`^{-1}`.
+
+Free-free radiation near neutral species, which matters when the degree of ionisation is low, uses the electron collision cross sections in the species data, {math}`\bar{\sigma}_a`:
+
+```{math}
+\epsilon_\nu = C_2 n_e T^{3/2} \sum_a n_a \bar{\sigma}_a \left[ 1 + (1 + x)^2 \right] e^{-x},
+\qquad
+x = \frac{h \nu}{k_B T}
+```
+
+with {math}`C_2 = 3.42 \times 10^{-43}` J m K{math}`^{-3/2}` sr{math}`^{-1}`.
+
+For argon at atmospheric pressure between 7000 K and 15000 K, the emission from 200 nm to 2500 nm (lines and continuum together) is within 20 % of the values calculated by Menart et al (1996). The hydrogen-like cross sections are a much rougher approximation for individual wavelengths: compared with the air continuum of Naghizadeh-Kashani et al (2002), differences of a factor of two to three are common, and in the far ultraviolet around 60 nm, where ground state nitrogen is ionised, absorption is about six times too low. Photodetachment of negative ions and photo-absorption by molecules are not included.

@@ -49,6 +49,11 @@ Articles
   species. *Journal of Quantitative Spectroscopy and Radiative Transfer*, 1996,
   56(3), 377-398. DOI: https://doi.org/10.1016/S0022-4073(96)00060-X
 
+.. [NaghizadehKashani2002] Y. Naghizadeh-Kashani, Y. Cressault, and A. Gleizes;
+  Net emission coefficient of air thermal plasmas. *Journal of Physics D:
+  Applied Physics*, 2002, 35(22), 2925-2934.
+  DOI: https://doi.org/10.1088/0022-3727/35/22/306
+
 .. [Stewart1966] J.C. Stewart and K. D. Pyatt, Jr.; Lowering of Ionization Potentials
   in Plasmas. *The Astrophysical Journal*, 1966, 144, 1203-1211, 1966.
   DOI: 10.1086/148714
