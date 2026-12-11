@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `LTE.calculate_spectral_emission_coefficient(wavelengths)`. Lines have Voigt
   profiles with Doppler, natural, resonance, van der Waals and electron impact
   (Stark) broadening; the pressure broadening widths are estimates.
+- Net emission coefficient, which accounts for self-absorption in plasma of a
+  given radius: `LTE.calculate_net_emission_coefficient(radius)`.
 - Continuum radiation in the spectral coefficients: photoionisation and
   recombination with hydrogen-like cross sections, and free-free radiation near
   ions and neutrals. Pass `continuum=False` for the lines alone. Molecular bands

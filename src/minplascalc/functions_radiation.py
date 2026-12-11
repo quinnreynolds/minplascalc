@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import numpy
 from numba import njit  # type: ignore
+from scipy.integrate import trapezoid  # type: ignore
 from scipy.special import voigt_profile  # type: ignore
 
 from minplascalc import units as u
@@ -59,6 +60,11 @@ _ELECTRON_NEUTRAL_EMISSION = (
 # one by one in the continuum, but treated as a continuous distribution. The
 # level lists are incomplete close to the ionisation limit.
 _CONTINUUM_N_EFF = 3.5
+
+# Frequency grid for integrating over the whole spectrum: lowest frequency (Hz)
+# and number of logarithmically spaced points added between the lines.
+_MIN_FREQUENCY = 1e10
+_CONTINUUM_POINTS = 4000
 
 # Largest squared effective quantum number used in the width estimates. Levels
 # close to (or above) the ionisation limit would otherwise give unbounded
@@ -168,8 +174,8 @@ def total_emission_coefficient(mix: "LTE") -> float:
 
     See Also
     --------
-    TODO: Equation 131 of chapter 7 of [Boulos2023]_ for net emission
-    coefficient (NEC).
+    net_emission_coefficient : Includes continuum radiation and accounts for
+        self-absorption in plasma of a given size.
     """
     # Calculate the number densities of species in the mixture.
     state = mix._equilibrium_state()
@@ -632,9 +638,10 @@ def _add_wings(
 
 
 def _add_cores(
-    kappa: numpy.ndarray,
+    total: numpy.ndarray,
     frequencies: numpy.ndarray,
     lines: _SpectralLines,
+    strength: numpy.ndarray,
     reach: numpy.ndarray,
 ) -> None:
     """Add the full Voigt profile near the centre of every line, in place."""
@@ -652,15 +659,18 @@ def _add_cores(
         offset = frequencies[start[i] : stop[i]] - lines.frequency[i]
         # Same test as in _add_wings, so each point is counted exactly once.
         core = offset**2 + gamma[i] ** 2 <= limit[i]
-        kappa[start[i] : stop[i]][core] += lines.absorption[i] * voigt_profile(
+        total[start[i] : stop[i]][core] += strength[i] * voigt_profile(
             offset[core], sigma[i], gamma[i]
         )
 
 
-def _line_absorption(
-    frequencies: numpy.ndarray, lines: _SpectralLines, wing_cutoff: float
+def _sum_line_profiles(
+    frequencies: numpy.ndarray,
+    lines: _SpectralLines,
+    strength: numpy.ndarray,
+    wing_cutoff: float,
 ) -> numpy.ndarray:
-    """Sum the absorption coefficient of all lines on a sorted grid.
+    """Sum the Voigt profiles of all lines on a sorted grid.
 
     Parameters
     ----------
@@ -668,6 +678,9 @@ def _line_absorption(
         Frequencies in ascending order, in Hz.
     lines : _SpectralLines
         The spectral lines.
+    strength : numpy.ndarray
+        Frequency-integrated value of each line, for example its emission
+        coefficient.
     wing_cutoff : float
         Each line contributes out to this many Voigt half widths from its
         centre.
@@ -675,24 +688,24 @@ def _line_absorption(
     Returns
     -------
     numpy.ndarray
-        Absorption coefficient at each frequency, in m^-1.
+        Sum of strength times normalised profile at each frequency.
     """
-    kappa = numpy.zeros_like(frequencies)
+    total = numpy.zeros_like(frequencies)
     reach = wing_cutoff * lines.voigt_hwhm * (1 + 5e-7)
     start = numpy.searchsorted(frequencies, lines.frequency - reach, "left")
     stop = numpy.searchsorted(frequencies, lines.frequency + reach, "right")
     _add_wings(
-        kappa,
+        total,
         frequencies,
         lines.frequency,
-        lines.absorption,
+        strength,
         lines.doppler_sigma,
         lines.lorentz_hwhm,
         start,
         stop,
     )
-    _add_cores(kappa, frequencies, lines, reach)
-    return kappa
+    _add_cores(total, frequencies, lines, strength, reach)
+    return total
 
 
 def _line_resolving_frequencies(
@@ -906,6 +919,74 @@ def _planck_wavelength(T: float, wavelengths: numpy.ndarray) -> numpy.ndarray:
     return 2 * u.h * u.c**2 / wavelengths**5 * numpy.exp(-x) / -numpy.expm1(-x)
 
 
+def _log_planck_frequency(T: float, frequencies: numpy.ndarray):
+    """Logarithm of the blackbody spectral radiance per unit frequency."""
+    x = u.h * frequencies / (u.k_b * T)
+    return (
+        numpy.log(2 * u.h * frequencies**3 / u.c**2)
+        - x
+        - numpy.log(-numpy.expm1(-x))
+    )
+
+
+def _spectrum(
+    mix: "LTE",
+    frequencies: numpy.ndarray,
+    lines: _SpectralLines,
+    wing_cutoff: float,
+    continuum: bool,
+) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """Emission and absorption coefficients on a sorted frequency grid.
+
+    Each line has a Voigt emission profile, so that its integral is the
+    emission of the line however far the wings are followed. Absorption
+    follows from Kirchhoff's law.
+
+    Returns
+    -------
+    emission : numpy.ndarray
+        Emission coefficient, in W.m^-3.sr^-1.Hz^-1.
+    kappa : numpy.ndarray
+        Absorption coefficient, in m^-1.
+    """
+    emission = _sum_line_profiles(
+        frequencies, lines, lines.emission, wing_cutoff
+    )
+    log_planck = _log_planck_frequency(mix.T, frequencies)
+    # Divide by the Planck function using logarithms, since it underflows at
+    # high frequency. The limit of 700 keeps the result finite.
+    with numpy.errstate(divide="ignore"):
+        log_kappa = numpy.log(emission) - log_planck
+    kappa = numpy.exp(numpy.minimum(log_kappa, 700))
+    if continuum:
+        continuum_kappa = _continuum_absorption(mix, frequencies)
+        kappa += continuum_kappa
+        emission += continuum_kappa * numpy.exp(log_planck)
+    return emission, kappa
+
+
+def _spectrum_at_wavelengths(
+    mix: "LTE",
+    wavelengths: numpy.ndarray,
+    wing_cutoff: float,
+    continuum: bool,
+) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """As `_spectrum`, for wavelengths of any shape and in any order."""
+    if not numpy.all(wavelengths > 0):
+        raise ValueError("Wavelengths must be positive.")
+    frequencies = (u.c / wavelengths).ravel()
+    order = numpy.argsort(frequencies)
+    emission = numpy.empty_like(frequencies)
+    kappa = numpy.empty_like(frequencies)
+    emission[order], kappa[order] = _spectrum(
+        mix, frequencies[order], _spectral_lines(mix), wing_cutoff, continuum
+    )
+    return (
+        emission.reshape(wavelengths.shape),
+        kappa.reshape(wavelengths.shape),
+    )
+
+
 def absorption_coefficient(
     mix: "LTE",
     wavelengths: "ArrayLike",
@@ -926,9 +1007,7 @@ def absorption_coefficient(
         Vacuum wavelengths at which to evaluate the coefficient, in m.
     wing_cutoff : float, optional
         Each line contributes out to this many half widths from its centre.
-        The default is 1000. The integrated emission is insensitive to this,
-        but radiation escaping through optically thick plasma leaves mainly
-        through the line wings and can depend on it noticeably.
+        The default is 1000.
     continuum : bool, optional
         Include continuum absorption (default True). Set to False for the
         spectral lines alone.
@@ -941,22 +1020,30 @@ def absorption_coefficient(
 
     Notes
     -----
-    The line part of the absorption coefficient is the sum over all lines of
-    the frequency-integrated coefficient :math:`S` times the normalised line
-    profile :math:`\phi`:
+    Each spectral line emits with its total emission coefficient
+    :math:`\varepsilon_L` (see :func:`total_emission_coefficient`) spread over
+    a normalised profile :math:`\phi_L`. Absorption by the lines follows from
+    Kirchhoff's law with the Planck function :math:`B_\nu`:
 
     .. math::
 
-        \kappa'_\nu = \sum_L S_L \, \phi_L(\nu - \nu_L),
-        \qquad
+        \kappa'_\nu = \frac{1}{B_\nu(T)}
+            \sum_L \varepsilon_L \, \phi_L(\nu - \nu_L)
+
+    At each line centre this is the usual
+    :math:`\kappa'_\nu = S_L \phi_L` with integrated strength (equations 8.46
+    and 8.75 of [Boulos1994]_)
+
+    .. math::
+
         S_L = \frac{\lambda_L^2}{8 \pi} g_u A_{ul} \frac{n}{Q}
             \exp\left(-\frac{E_l}{k_B T}\right)
             \left[1 - \exp\left(-\frac{h \nu_L}{k_B T}\right)\right]
 
-    with :math:`E_l = E_u - h \nu_L`. At each line centre this satisfies
-    Kirchhoff's law against the emission coefficient used by
-    :func:`total_emission_coefficient` (equations 8.46 and 8.75 of
-    [Boulos1994]_).
+    where :math:`E_l = E_u - h \nu_L`. The two differ far from line centre,
+    where neither is exact. Putting the profile on the emission means that
+    each line emits no more than its total, so results hardly depend on
+    ``wing_cutoff``.
 
     Each profile is a Voigt function (section 8.3.2 of [Boulos1994]_). The
     Gaussian part is Doppler broadening. The Lorentzian part is the sum of
@@ -973,18 +1060,9 @@ def absorption_coefficient(
     Photodetachment of negative ions is neglected.
     """
     wavelengths = numpy.asarray(wavelengths, dtype=numpy.float64)
-    if not numpy.all(wavelengths > 0):
-        raise ValueError("Wavelengths must be positive.")
-
-    frequencies = (u.c / wavelengths).ravel()
-    order = numpy.argsort(frequencies)
-    kappa = numpy.empty_like(frequencies)
-    kappa[order] = _line_absorption(
-        frequencies[order], _spectral_lines(mix), wing_cutoff
-    )
-    if continuum:
-        kappa += _continuum_absorption(mix, frequencies)
-    return kappa.reshape(wavelengths.shape)
+    return _spectrum_at_wavelengths(mix, wavelengths, wing_cutoff, continuum)[
+        1
+    ]
 
 
 def spectral_emission_coefficient(
@@ -1022,5 +1100,93 @@ def spectral_emission_coefficient(
         ``wavelengths``.
     """
     wavelengths = numpy.asarray(wavelengths, dtype=numpy.float64)
-    kappa = absorption_coefficient(mix, wavelengths, wing_cutoff, continuum)
-    return kappa * _planck_wavelength(mix.T, wavelengths)
+    emission = _spectrum_at_wavelengths(
+        mix, wavelengths, wing_cutoff, continuum
+    )[0]
+    # Per unit frequency to per unit wavelength.
+    return emission * u.c / wavelengths**2
+
+
+def net_emission_coefficient(
+    mix: "LTE",
+    radius: "ArrayLike",
+    wing_cutoff: float = 1000.0,
+    continuum: bool = True,
+) -> "float | numpy.ndarray":
+    r"""
+    Compute the LTE net emission coefficient of the plasma.
+
+    The net emission coefficient is the emission minus the absorption at the
+    centre of a sphere of plasma with uniform temperature and the given radius.
+    It is widely used as an estimate of the net radiation loss from the hot
+    core of an arc, which loses :math:`4 \pi \varepsilon_N` watts per cubic
+    metre.
+
+    Parameters
+    ----------
+    mix : LTE
+        Plasma mixture object containing species and temperature information.
+    radius : float or array_like
+        Radius of the plasma, in m. A radius of zero gives the emission of an
+        optically thin plasma. Passing several radii at once costs little more
+        than passing one.
+    wing_cutoff : float, optional
+        Each line contributes out to this many half widths from its centre.
+        The default is 1000.
+    continuum : bool, optional
+        Include continuum radiation (default True). Set to False for the
+        spectral lines alone.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Net emission coefficient, in :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
+        A float if ``radius`` is a single number, otherwise an array of the
+        same shape.
+
+    Notes
+    -----
+    Following Lowke (see equation 34 of [NaghizadehKashani2002]_ and
+    [Menart1996]_),
+
+    .. math::
+
+        \varepsilon_N(T, R) = \int_0^\infty B_\nu(T) \, \kappa'_\nu
+            \exp\left(-\kappa'_\nu R\right) d\nu
+
+    with the absorption coefficient :math:`\kappa'_\nu` of
+    :func:`absorption_coefficient`, which also lists the approximations made.
+    Molecular bands are not included, so the result is too low at temperatures
+    where molecules are present.
+    """
+    radius = numpy.asarray(radius, dtype=numpy.float64)
+    if not numpy.all(numpy.isfinite(radius) & (radius >= 0)):
+        raise ValueError("Radius must be finite and not negative.")
+
+    lines = _spectral_lines(mix)
+    # Emission is negligible 40 kT above the highest ionisation energy.
+    # Electrons have none, and some molecular ions list it as infinite.
+    ionisation_energies = [
+        getattr(species, "ionisation_energy", 0.0) for species in mix.species
+    ]
+    highest_energy = max(e for e in ionisation_energies if numpy.isfinite(e))
+    frequencies = numpy.union1d(
+        numpy.geomspace(
+            _MIN_FREQUENCY,
+            (highest_energy + 40 * u.k_b * mix.T) / u.h,
+            _CONTINUUM_POINTS,
+        ),
+        _line_resolving_frequencies(lines, wing_cutoff),
+    )
+    frequencies = frequencies[frequencies >= _MIN_FREQUENCY]
+    emission, kappa = _spectrum(
+        mix, frequencies, lines, wing_cutoff, continuum
+    )
+
+    result = numpy.array(
+        [
+            trapezoid(emission * numpy.exp(-kappa * r), frequencies)
+            for r in radius.ravel()
+        ]
+    ).reshape(radius.shape)
+    return float(result) if result.ndim == 0 else result

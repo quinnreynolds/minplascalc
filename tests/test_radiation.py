@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from scipy.integrate import trapezoid  # type: ignore
-from scipy.special import voigt_profile  # type: ignore
+from scipy.special import i0e, voigt_profile  # type: ignore
 
 import minplascalc as mpc
 from minplascalc import functions_radiation as rad
@@ -12,14 +12,18 @@ from minplascalc import units as u
 NM = 1e-9
 
 
-@pytest.fixture(scope="module")
-def oxygen():
+def _oxygen(T=10000):
     return mpc.mixture.lte_from_names(
         ["O2", "O2+", "O", "O-", "O+", "O++"],
         x0=[1, 0, 0, 0, 0, 0],
-        T=10000,
+        T=T,
         P=101325,
     )
+
+
+@pytest.fixture(scope="module")
+def oxygen():
+    return _oxygen()
 
 
 @pytest.mark.parametrize("T", [3000, 10000, 20000])
@@ -35,7 +39,7 @@ def test_integrated_spectrum_matches_thin_emission(oxygen, T):
 
     total = oxygen.calculate_total_emission_coefficient()
     assert lines.emission.sum() == pytest.approx(total, rel=1e-12)
-    assert trapezoid(spectrum, wavelengths) == pytest.approx(total, rel=0.01)
+    assert trapezoid(spectrum, wavelengths) == pytest.approx(total, rel=0.003)
 
 
 def test_line_strengths_satisfy_kirchhoff(oxygen):
@@ -69,7 +73,9 @@ def test_single_line_profile_matches_voigt(gamma_over_sigma):
         + [np.logspace(-6, -0.001, 300), [1.01]]
     )
 
-    kappa = rad._line_absorption(centre + offsets, line, cutoff)
+    kappa = rad._sum_line_profiles(
+        centre + offsets, line, line.absorption, cutoff
+    )
 
     assert kappa[0] == 0 and kappa[-1] == 0
     exact = strength * voigt_profile((centre + offsets) - centre, sigma, gamma)
@@ -293,3 +299,102 @@ def test_continuum_can_be_switched_off(oxygen):
         rtol=1e-8,
         atol=1e-12 * total.max(),
     )
+
+
+@pytest.mark.parametrize("T", [3000, 10000, 25000])
+def test_net_emission_at_zero_radius_is_thin_line_emission(oxygen, T):
+    oxygen.T = T
+
+    result = oxygen.calculate_net_emission_coefficient(0.0, continuum=False)
+
+    expected = oxygen.calculate_total_emission_coefficient()
+    assert result == pytest.approx(expected, rel=0.005)
+
+
+def test_net_emission_at_zero_radius_includes_continuum(oxygen):
+    oxygen.T = 15000
+    frequencies = np.geomspace(1e10, 1e17, 200000)
+    continuum = trapezoid(
+        _continuum_emission_per_frequency(oxygen, frequencies), frequencies
+    )
+
+    total = oxygen.calculate_net_emission_coefficient(0.0)
+    lines = oxygen.calculate_net_emission_coefficient(0.0, continuum=False)
+
+    assert total - lines == pytest.approx(continuum, rel=0.005)
+
+
+@pytest.mark.parametrize("optical_depth", [0.01, 1, 10, 100])
+def test_net_emission_of_one_lorentzian_line(
+    oxygen, monkeypatch, optical_depth
+):
+    """Exact result for a single Lorentzian line (Ladenburg and Reiche)."""
+    oxygen.T = 20000
+    frequency, hwhm, emission = 5e14, 1e9, 1e3
+    wavelength = np.array([u.c / frequency])
+    planck = rad._planck_wavelength(oxygen.T, wavelength) * wavelength**2 / u.c
+    line = rad._SpectralLines(
+        frequency=np.array([frequency]),
+        emission=np.array([emission]),
+        absorption=emission / planck,
+        doppler_sigma=np.array([1.0]),  # negligible
+        lorentz_hwhm=np.array([hwhm]),
+    )
+    monkeypatch.setattr(rad, "_spectral_lines", lambda mix: line)
+    # Radius that gives the requested optical depth at line centre.
+    radius = optical_depth * np.pi * hwhm / line.absorption[0]
+
+    result = oxygen.calculate_net_emission_coefficient(
+        radius, wing_cutoff=1e4, continuum=False
+    )
+
+    expected = emission * i0e(optical_depth / 2)
+    assert result == pytest.approx(expected, rel=0.005)
+
+
+def test_net_emission_falls_with_radius(oxygen):
+    oxygen.T = 10000
+    radii = np.array([[0, 1e-4], [1e-3, 1e-2]])
+
+    result = oxygen.calculate_net_emission_coefficient(radii)
+    single = oxygen.calculate_net_emission_coefficient(1e-3)
+
+    assert result.shape == radii.shape
+    assert np.all(np.diff(result.ravel()) < 0)
+    assert result[-1, -1] > 0
+    assert isinstance(single, float)
+    assert single == pytest.approx(result[1, 0], rel=1e-12)
+
+
+def test_net_emission_hardly_depends_on_wing_cutoff(oxygen):
+    oxygen.T = 10000
+    radii = [1e-3, 2e-2, 0.1]
+    standard = oxygen.calculate_net_emission_coefficient(radii)
+
+    for cutoff in (300, 3000):
+        other = oxygen.calculate_net_emission_coefficient(
+            radii, wing_cutoff=cutoff
+        )
+        np.testing.assert_allclose(other, standard, rtol=0.03)
+
+
+@pytest.mark.parametrize("T", [1000, 25000])
+def test_spectrum_and_net_emission_are_finite(T):
+    # A new mixture, since the composition solver can fail to get from a very
+    # low temperature to a very high one.
+    oxygen = _oxygen(T)
+    wavelengths = np.logspace(-8, -4, 2000)
+
+    for values in (
+        oxygen.calculate_absorption_coefficient(wavelengths),
+        oxygen.calculate_spectral_emission_coefficient(wavelengths),
+        oxygen.calculate_net_emission_coefficient([0, 1e-3, 1]),
+    ):
+        assert np.all(np.isfinite(values))
+        assert np.all(values >= 0)
+
+
+@pytest.mark.parametrize("bad", [-1e-3, np.inf, np.nan])
+def test_net_emission_rejects_bad_radius(oxygen, bad):
+    with pytest.raises(ValueError):
+        oxygen.calculate_net_emission_coefficient(bad)

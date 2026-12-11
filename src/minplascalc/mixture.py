@@ -1494,6 +1494,36 @@ class LTE:
             self, wavelengths, wing_cutoff, continuum
         )
 
+    def calculate_net_emission_coefficient(
+        self,
+        radius: "ArrayLike",
+        wing_cutoff: float = 1000.0,
+        continuum: bool = True,
+    ) -> "float | np.ndarray":
+        r"""Calculate the LTE net emission coefficient of the plasma.
+
+        Emission minus absorption at the centre of a uniform sphere of plasma;
+        see :func:`~minplascalc.functions_radiation.net_emission_coefficient`.
+
+        Parameters
+        ----------
+        radius : float or array_like
+            Radius of the plasma, in m. Zero gives the optically thin value.
+        wing_cutoff : float, optional
+            Extent of each line in half widths. The default is 1000.
+        continuum : bool, optional
+            Include continuum radiation (default True).
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Net emission coefficient, in
+            :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
+        """
+        return functions_radiation.net_emission_coefficient(
+            self, radius, wing_cutoff, continuum
+        )
+
 
 class LTEWithoutElectrons(LTE):
     """LTE mixture class specifically for cases without electrons."""

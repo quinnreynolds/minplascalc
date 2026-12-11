@@ -37,12 +37,12 @@ Things you <b>can</b> calculate with minplascalc:
 - Equilibrium plasma composition in terms of number densities of a specified mixture of species, using the principle of Gibbs free energy minimisation at a specified temperature and pressure
 - Thermodynamic properties at LTE: density {math}`\rho`, (relative) enthalpy {math}`H`, and heat capacity {math}`C_P`.
 - Transport properties at LTE: viscosity {math}`\mu`, electrical conductivity {math}`\sigma`, and thermal conductivity {math}`\kappa`.
-- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`, and spectral emission and absorption coefficients including spectral lines and continuum radiation.
+- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`, spectral emission and absorption coefficients including spectral lines and continuum radiation, and net emission coefficient {math}`\epsilon_N`.
 
 Things you <b>can't</b> calculate with minplascalc:
 
 - Compositions or thermophysical properties of two-temperature or other non-equilibrium plasmas.
-- Molecular band radiation, or effective (net) emission coefficients.
+- Molecular band radiation.
 
 ## Plasma theory
 
@@ -306,7 +306,7 @@ This calculation is exposed to the user in the minplascalc API via a function ca
 
 ### Calculation of radiation properties
 
-Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered. minplascalc can calculate the total emission coefficient of an optically thin plasma, and its spectral emission and absorption coefficients, including both spectral lines and continuum radiation. It does not yet include molecular bands, or effective emission coefficients that account for self-absorption.
+Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered. minplascalc can calculate the total emission coefficient of an optically thin plasma, its spectral emission and absorption coefficients, including both spectral lines and continuum radiation, and the net emission coefficient, which accounts for self-absorption. It does not yet include molecular bands.
 
 #### Total radiation emission coefficient
 
@@ -320,15 +320,21 @@ The total emission coefficient calculation is exposed to the user in the minplas
 
 #### Spectral line absorption
 
-Absorption depends on how each line is spread over wavelength. At LTE, the spectral absorption coefficient is the sum over all lines of the integrated strength of the line, {math}`S_L`, multiplied by its normalised profile {math}`\phi_L`:
+Absorption depends on how each line is spread over wavelength. Each line emits its total emission coefficient, {math}`\epsilon_L`, spread over a normalised profile {math}`\phi_L`. At LTE, the spectral absorption coefficient then follows from Kirchhoff's law with the Planck function {math}`B_\nu`:
 
 ```{math}
-\kappa'_\nu = \sum_L S_L \, \phi_L(\nu - \nu_L),
+\epsilon_\nu = \sum_L \epsilon_L \, \phi_L(\nu - \nu_L),
 \qquad
+\kappa'_\nu = \frac{\epsilon_\nu}{B_\nu(T)}
+```
+
+At the centre of a line this is the familiar {math}`\kappa'_\nu = S_L \phi_L`, with the integrated strength of the line
+
+```{math}
 S_L = \frac{\lambda_L^2}{8 \pi} g_u A_L \frac{n_j}{Q_e^j} \exp \left( -\frac{E_l}{k_B T} \right) \left[ 1 - \exp \left( -\frac{h \nu_L}{k_B T} \right) \right]
 ```
 
-Here {math}`E_l` is the energy of the lower level of the line. The spectral emission coefficient follows from Kirchhoff's law, {math}`\epsilon_\nu = \kappa'_\nu B_\nu(T)`, where {math}`B_\nu` is the Planck function.
+where {math}`E_l` is the energy of the lower level of the line.
 
 Each profile is a Voigt function, combining Doppler broadening with natural, resonance, van der Waals and Stark broadening. The species data holds no measured line widths, so the pressure broadening widths are estimated from the energy levels and should be treated as good to a factor of two at best.
 
@@ -363,3 +369,15 @@ x = \frac{h \nu}{k_B T}
 with {math}`C_2 = 3.42 \times 10^{-43}` J m K{math}`^{-3/2}` sr{math}`^{-1}`.
 
 For argon at atmospheric pressure between 7000 K and 15000 K, the emission from 200 nm to 2500 nm (lines and continuum together) is within 20 % of the values calculated by Menart et al (1996). The hydrogen-like cross sections are a much rougher approximation for individual wavelengths: compared with the air continuum of Naghizadeh-Kashani et al (2002), differences of a factor of two to three are common, and in the far ultraviolet around 60 nm, where ground state nitrogen is ionised, absorption is about six times too low. Photodetachment of negative ions and photo-absorption by molecules are not included.
+
+#### Net emission coefficient
+
+Much of the radiation emitted by a plasma, particularly in the strong ultraviolet lines, is absorbed again close to where it started. The net emission coefficient is a common way to allow for this. It is the emission minus the absorption at the centre of a sphere of radius {math}`R` and uniform temperature:
+
+```{math}
+\epsilon_N(T, R) = \int_0^\infty B_\nu(T) \, \kappa'_\nu \exp \left( -\kappa'_\nu R \right) d\nu
+```
+
+With {math}`R = 0` this is the emission of an optically thin plasma, including continuum radiation. Even a radius of 0.1 mm can reduce it several fold.
+
+For air at atmospheric pressure between 10000 K and 20000 K and radii up to 10 cm, minplascalc gives between 0.55 and 0.95 times the values of Naghizadeh-Kashani et al (2002), whose authors estimate their own accuracy as a factor of two. Molecular bands are not included, so results are too low where molecules are present, roughly below 8000 K for air.
