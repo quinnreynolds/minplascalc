@@ -174,7 +174,7 @@ class Species(BaseSpecies):
             three values giving
             the line's wavelength :math:`\lambda` in :math:`\text{m}`,
             its :math:`g \times A` constant in :math:`\text{s}^{-1}`,
-            and its emission strength in :math:`\text{J}`.
+            and the energy of its upper level in :math:`\text{J}`.
         """
         self.name = name
         self.stoichiometry = deepcopy(stoichiometry)
@@ -275,7 +275,7 @@ class Monatomic(Species):
             three values giving
             the line's wavelength :math:`\lambda` in :math:`\text{m}`,
             its :math:`g \times A` constant in :math:`\text{s}^{-1}`,
-            and its emission strength in :math:`\text{J}`.
+            and the energy of its upper level in :math:`\text{J}`.
         sources : list of str
             Each entry represents a reference from which the data was obtained.
         """
@@ -529,7 +529,7 @@ class Diatomic(Species):
             three values giving
             the line's wavelength :math:`\lambda` in :math:`\text{m}`,
             its :math:`g \times A` constant in :math:`\text{s}^{-1}`,
-            and its emission strength in :math:`\text{J}`.
+            and the energy of its upper level in :math:`\text{J}`.
         sources : list[str]
             Each dictionary represents a reference source from which the data
             was obtained.
@@ -837,7 +837,7 @@ class Polyatomic(Species):
             three values giving
             the line's wavelength :math:`\lambda` in :math:`\text{m}`,
             its :math:`g \times A` constant in :math:`\text{s}^{-1}`,
-            and its emission strength in :math:`\text{J}`.
+            and the energy of its upper level in :math:`\text{J}`.
         sources : list[str]
             Each dictionary represents a reference source from which the data
             was obtained.

@@ -16,6 +16,8 @@ from minplascalc import species as _sp
 from minplascalc import units as u
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
     from minplascalc.log_equilibrium import (
         LogEquilibriumResult,
         LogEquilibriumSystem,
@@ -1423,14 +1425,64 @@ class LTE:
         r"""Calculate the LTE total emission coefficient of the plasma.
 
         The total radiation emission coefficient of the plasma is returned in
-        :math:`\text{W.m}^{-3}`.
+        :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
 
         Returns
         -------
         float
-            Total radiation emission coefficient, in :math:`\text{W.m}^{-3}`.
+            Total radiation emission coefficient, in
+            :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
         """
         return functions_radiation.total_emission_coefficient(self)
+
+    def calculate_absorption_coefficient(
+        self, wavelengths: "ArrayLike", wing_cutoff: float = 1000.0
+    ) -> np.ndarray:
+        r"""Calculate the LTE spectral absorption coefficient of the plasma.
+
+        Spectral lines only; see
+        :func:`~minplascalc.functions_radiation.absorption_coefficient`.
+
+        Parameters
+        ----------
+        wavelengths : array_like
+            Vacuum wavelengths, in m.
+        wing_cutoff : float, optional
+            Extent of each line in half widths. The default is 1000.
+
+        Returns
+        -------
+        numpy.ndarray
+            Absorption coefficient, in :math:`\text{m}^{-1}`.
+        """
+        return functions_radiation.absorption_coefficient(
+            self, wavelengths, wing_cutoff
+        )
+
+    def calculate_spectral_emission_coefficient(
+        self, wavelengths: "ArrayLike", wing_cutoff: float = 1000.0
+    ) -> np.ndarray:
+        r"""Calculate the LTE spectral emission coefficient of the plasma.
+
+        Spectral lines only; see
+        :func:`~minplascalc.functions_radiation.spectral_emission_coefficient`.
+
+        Parameters
+        ----------
+        wavelengths : array_like
+            Vacuum wavelengths, in m.
+        wing_cutoff : float, optional
+            Extent of each line in half widths. The default is 1000.
+
+        Returns
+        -------
+        numpy.ndarray
+            Emission coefficient, in
+            :math:`\text{W.m}^{-3}.\text{sr}^{-1}.\text{m}^{-1}`.
+        """
+        return functions_radiation.spectral_emission_coefficient(
+            self, wavelengths, wing_cutoff
+        )
 
 
 class LTEWithoutElectrons(LTE):

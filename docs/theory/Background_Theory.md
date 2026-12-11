@@ -37,12 +37,12 @@ Things you <b>can</b> calculate with minplascalc:
 - Equilibrium plasma composition in terms of number densities of a specified mixture of species, using the principle of Gibbs free energy minimisation at a specified temperature and pressure
 - Thermodynamic properties at LTE: density {math}`\rho`, (relative) enthalpy {math}`H`, and heat capacity {math}`C_P`.
 - Transport properties at LTE: viscosity {math}`\mu`, electrical conductivity {math}`\sigma`, and thermal conductivity {math}`\kappa`.
-- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`.
+- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`, and spectral emission and absorption coefficients of spectral lines.
 
 Things you <b>can't</b> calculate with minplascalc:
 
 - Compositions or thermophysical properties of two-temperature or other non-equilibrium plasmas.
-- Radiation absorption effects or effective emission coefficients.
+- Continuum or molecular band radiation, or effective (net) emission coefficients.
 
 ## Plasma theory
 
@@ -306,7 +306,7 @@ This calculation is exposed to the user in the minplascalc API via a function ca
 
 ### Calculation of radiation properties
 
-Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered - at this stage, these are not included in minplascalc and only an estimate of the total emission coefficient can be calculated.
+Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered. minplascalc can calculate the total emission coefficient of an optically thin plasma, and the spectral emission and absorption coefficients of its spectral lines. It does not yet include continuum radiation, molecular bands, or effective emission coefficients that account for self-absorption.
 
 #### Total radiation emission coefficient
 
@@ -317,3 +317,17 @@ $$ \\epsilon\_{tot} = \\frac{\\hbar c}{2} \\sum_j \\sum\_{L} \\frac{n_j g\_{j,L}
 Line wavelengths {math}`\lambda_{j,L}`, state degeneracies {math}`g_{j,L}`, transition probabilities {math}`A_L^j`, and energy levels {math}`E_{j,L}` are readily available for most elements in atomic spectroscopy databases. Similar expressions can be used for molecular species, but these can often be omitted as they are only present at very low plasma temperatures where the total emission is relatively small and some inaccuracy can be tolerated.
 
 The total emission coefficient calculation is exposed to the user in the minplascalc API via a function call, and it is important to note that it only gives the value at LTE compositions.
+
+#### Spectral line absorption
+
+Absorption depends on how each line is spread over wavelength. At LTE, the spectral absorption coefficient is the sum over all lines of the integrated strength of the line, {math}`S_L`, multiplied by its normalised profile {math}`\phi_L`:
+
+```{math}
+\kappa'_\nu = \sum_L S_L \, \phi_L(\nu - \nu_L),
+\qquad
+S_L = \frac{\lambda_L^2}{8 \pi} g_u A_L \frac{n_j}{Q_e^j} \exp \left( -\frac{E_l}{k_B T} \right) \left[ 1 - \exp \left( -\frac{h \nu_L}{k_B T} \right) \right]
+```
+
+Here {math}`E_l` is the energy of the lower level of the line. The spectral emission coefficient follows from Kirchhoff's law, {math}`\epsilon_\nu = \kappa'_\nu B_\nu(T)`, where {math}`B_\nu` is the Planck function.
+
+Each profile is a Voigt function, combining Doppler broadening with natural, resonance, van der Waals and Stark broadening. The species data holds no measured line widths, so the pressure broadening widths are estimated from the energy levels and should be treated as good to a factor of two at best.

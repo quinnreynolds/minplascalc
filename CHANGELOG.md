@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Spectral absorption and emission coefficients for spectral lines:
+  `LTE.calculate_absorption_coefficient(wavelengths)` and
+  `LTE.calculate_spectral_emission_coefficient(wavelengths)`. Lines have Voigt
+  profiles with Doppler, natural, resonance, van der Waals and electron impact
+  (Stark) broadening; the pressure broadening widths are estimates. Continuum
+  radiation and molecular bands are not included.
+
 ### Fixed
 
 - Recover log-equilibrium stalls near electronic energy cutoffs by solving
@@ -16,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve the input temperature when equilibrium continuation fails, and
   bypass cutoff gaps at unrequested bootstrap or intermediate temperatures.
 - Handle equilibrium branch selection for mixtures without electronic levels.
+- Correct documentation of the total emission coefficient: its units are
+  W/m^3/sr, and both it and the emission line data use the energy of the upper
+  level.
 
 ## [1.1.0] - 2026-09-01
 

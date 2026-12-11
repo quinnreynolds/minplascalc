@@ -40,6 +40,15 @@ Articles
   *Journal of Chemical Physics*, 1962, 37(11), 2631-2645.
   DOI: https://doi.org/10.1063/1.1733066
 
+.. [Griem1968] H. R. Griem; Semiempirical Formulas for the Electron-Impact Widths
+  and Shifts of Isolated Ion Lines in Plasmas. *Physical Review*, 1968, 165, 258-266.
+  DOI: https://doi.org/10.1103/PhysRev.165.258
+
+.. [Menart1996] J. Menart, J. Heberlein, and E. Pfender; Line-by-line method of
+  calculating emission coefficients for thermal plasmas consisting of monatomic
+  species. *Journal of Quantitative Spectroscopy and Radiative Transfer*, 1996,
+  56(3), 377-398. DOI: https://doi.org/10.1016/S0022-4073(96)00060-X
+
 .. [Stewart1966] J.C. Stewart and K. D. Pyatt, Jr.; Lowering of Ionization Potentials
   in Plasmas. *The Astrophysical Journal*, 1966, 144, 1203-1211, 1966.
   DOI: 10.1086/148714
@@ -75,6 +84,11 @@ Online resources
   NIST Atomic Spectra Database (version 5.12), National Institute of Standards and
   Technology, Gaithersburg MD, USA.
   https://doi.org/10.18434/T4W30F (accessed 13/02/2025)
+
+.. [NISTSpectroscopy] W. C. Martin and W. L. Wiese; Atomic Spectroscopy - A
+  Compendium of Basic Ideas, Notation, Data, and Formulas, section on spectral line
+  shapes. National Institute of Standards and Technology, Gaithersburg MD, USA.
+  https://physics.nist.gov/Pubs/AtSpec/
 
 .. [NIST_SRD] P.J. Linstrom and W.G. Mallard, Eds.; NIST Chemistry WebBook, NIST
   Standard Reference Database Number 69, National Institute of Standards and
