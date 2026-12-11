@@ -83,6 +83,11 @@ _GROUND_TERM_WIDTH = 0.2 * u.eV_to_J
 # value.
 _STARK_GAUNT_FACTOR = 0.2
 
+# Relative difference allowed between the wavelength and upper level energy of
+# a tabulated Stark width and those of its emission line, so that values
+# rounded to six figures still match.
+_LINE_MATCH_TOLERANCE = 1e-5
+
 # Where (offset^2 + gamma^2) exceeds this many squared Doppler standard
 # deviations, the Voigt profile is evaluated from its asymptotic (Lorentzian
 # wing) expansion.
@@ -328,6 +333,121 @@ def _stark_hwhm(
         * mean_square_radii
     )
     return fwhm / 2
+
+
+def _match_stark_widths(
+    species: "Species",
+) -> list[tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]]:
+    """Find the spectral line that each tabulated Stark width belongs to.
+
+    The result is cached on the species.
+
+    Parameters
+    ----------
+    species : Species
+        A species with ``stark_widths`` data.
+
+    Returns
+    -------
+    list of tuple
+        For each entry: the indices of the matching emission lines, and the
+        logarithms of the temperatures and of the full widths (m) per unit
+        electron density.
+
+    Raises
+    ------
+    ValueError
+        If an entry matches no emission line, or its table is not valid.
+    """
+    data = species.stark_widths  # type: ignore[attr-defined]
+    cached = getattr(species, "_stark_cache", None)
+    if cached is not None and cached[0] is data:
+        return cached[1]
+    wavelength, _, upper_energy = species._emission_line_columns
+    result = []
+    for entry in data:
+        description = (
+            f"{species.name}: Stark width for the line at "
+            f"{entry['wavelength']:.6g} m"
+        )
+        lines = numpy.flatnonzero(
+            numpy.isclose(
+                wavelength,
+                entry["wavelength"],
+                rtol=_LINE_MATCH_TOLERANCE,
+                atol=0,
+            )
+            & numpy.isclose(
+                upper_energy,
+                entry["upper_energy"],
+                rtol=_LINE_MATCH_TOLERANCE,
+                atol=0,
+            )
+        )
+        if lines.size == 0:
+            raise ValueError(f"{description} matches no emission line.")
+        temperatures = numpy.asarray(entry["temperatures"], float)
+        widths = numpy.asarray(entry["widths"], float)
+        if (
+            temperatures.size == 0
+            or temperatures.shape != widths.shape
+            or numpy.any(numpy.diff(temperatures) <= 0)
+            or numpy.any(widths <= 0)
+        ):
+            raise ValueError(
+                f"{description} needs one positive width for each "
+                "temperature, with temperatures in ascending order."
+            )
+        result.append(
+            (
+                lines,
+                numpy.log(temperatures),
+                numpy.log(widths / entry["electron_density"]),
+            )
+        )
+    species._stark_cache = (data, result)  # type: ignore[attr-defined]
+    return result
+
+
+def _line_stark_hwhm(
+    species: "Species",
+    T: float,
+    electron_density: float,
+    mean_square_radii: numpy.ndarray,
+) -> numpy.ndarray:
+    """Stark half width of every emission line of a species.
+
+    Tabulated widths from the species data are used where given, and the
+    estimate of `_stark_hwhm` for all other lines.
+
+    Parameters
+    ----------
+    species : Species
+        The radiating species.
+    T : float
+        Temperature, in K.
+    electron_density : float
+        Electron number density, in m^-3.
+    mean_square_radii : numpy.ndarray
+        Sum of the upper and lower level mean square radii of each line, in
+        units of the squared Bohr radius.
+
+    Returns
+    -------
+    numpy.ndarray
+        Half width at half maximum, in Hz.
+    """
+    hwhm = _stark_hwhm(T, electron_density, mean_square_radii)
+    if getattr(species, "stark_widths", None) is None:
+        return hwhm
+    wavelength = species._emission_line_columns[0]
+    for lines, log_temperatures, log_widths in _match_stark_widths(species):
+        width = electron_density * numpy.exp(
+            numpy.interp(numpy.log(T), log_temperatures, log_widths)
+        )
+        # From a full width in wavelength to a half width in frequency.
+        hwhm[lines] = u.c * width / wavelength[lines] ** 2 / 2
+    return hwhm
 
 
 def _van_der_waals_hwhm(
@@ -586,7 +706,9 @@ def _spectral_lines(mix: "LTE") -> _SpectralLines:
         )
         lorentz_hwhm = (
             _natural_and_resonance_hwhm(species, density, T, partition)
-            + _stark_hwhm(T, electron_density, upper_r2 + lower_r2)
+            + _line_stark_hwhm(
+                species, T, electron_density, upper_r2 + lower_r2
+            )
             + _van_der_waals_hwhm(
                 T,
                 mass,

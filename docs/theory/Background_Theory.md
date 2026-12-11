@@ -336,7 +336,27 @@ S_L = \frac{\lambda_L^2}{8 \pi} g_u A_L \frac{n_j}{Q_e^j} \exp \left( -\frac{E_l
 
 where {math}`E_l` is the energy of the lower level of the line.
 
-Each profile is a Voigt function, combining Doppler broadening with natural, resonance, van der Waals and Stark broadening. The species data holds no measured line widths, so the pressure broadening widths are estimated from the energy levels and should be treated as good to a factor of two at best.
+Each profile is a Voigt function, combining Doppler broadening with natural, resonance, van der Waals and Stark broadening. The pressure broadening widths are estimated from the energy levels and should be treated as good to a factor of two at best.
+
+##### Tabulated Stark widths
+
+In place of the estimate, a species file can give the electron impact (Stark) widths of individual lines of an atom or ion, in `stark_widths`. For example, for a line of singly charged silicon:
+
+```json
+"stark_widths": [
+  {
+    "wavelength": 6.34885e-07,
+    "upper_energy": 1.61401e-18,
+    "electron_density": 1e23,
+    "temperatures": [5000, 10000, 20000, 40000],
+    "widths": [2.74e-10, 1.93e-10, 1.44e-10, 1.19e-10]
+  }
+]
+```
+
+The wavelength (m) and upper level energy (J) identify the line, and must agree with its entry in `emission_lines` to within 1 part in 100 000. The widths are full widths at half maximum (m) at each temperature (K), for the stated electron density (m{math}`^{-3}`). They are scaled in proportion to the actual electron density, interpolated on logarithmic scales between temperatures, and held at the end values outside them. A single temperature is enough. Lines without an entry keep the estimate.
+
+As with other species data, it is up to the user to obtain the widths. One source is the STARK-B database (<https://stark-b.obspm.fr>), which gives calculated widths for selected lines of many atoms and ions. Sources may quote half widths, use wavelengths in air, or give one width for a whole multiplet, all of which need converting to the form above. Line shifts and broadening by ions are not included.
 
 #### Continuum radiation
 

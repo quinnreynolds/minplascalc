@@ -215,8 +215,9 @@ class Species(BaseSpecies):
             if not key.startswith("_")
         }
         # Optional data is left out when there is none.
-        if data.get("photoionisation_cross_sections") is None:
-            data.pop("photoionisation_cross_sections", None)
+        for key in ("photoionisation_cross_sections", "stark_widths"):
+            if data.get(key) is None:
+                data.pop(key, None)
         path = datafile if datafile else self.name + ".json"
         with open(path, "w") as f:
             json.dump(data, f, indent=4)
@@ -240,6 +241,7 @@ class Monatomic(Species):
         emission_lines: list[tuple[float, float, float]],
         sources: list[str],
         photoionisation_cross_sections: list[dict] | None = None,
+        stark_widths: list[dict] | None = None,
     ):
         r"""Class for monatomic plasma species (single atoms and ions).
 
@@ -304,6 +306,26 @@ class Monatomic(Species):
             up to 3.5; any others are ignored). It need not match
             ``energy_levels``: sources such as TOPbase [Cunto1993]_ often
             combine several levels into one state.
+        stark_widths : list of dict, optional
+            Electron impact (Stark) widths of spectral lines, used in place of
+            the semi-empirical estimate. Each entry describes one line:
+
+            * ``wavelength``: wavelength of the line, in :math:`\text{m}`.
+            * ``upper_energy``: energy of its upper level, in
+              :math:`\text{J}`.
+            * ``electron_density``: electron number density at which the
+              widths are given, in :math:`\text{m}^{-3}`.
+            * ``temperatures``: temperatures in :math:`\text{K}`, in
+              ascending order.
+            * ``widths``: full width at half maximum at each temperature, in
+              :math:`\text{m}`.
+
+            ``wavelength`` and ``upper_energy`` identify the line in
+            ``emission_lines``, and must agree with it to within 1 part in
+            100 000. Widths are proportional to the electron density. They are
+            interpolated on logarithmic scales between temperatures, and held
+            at the end values outside them. Lines without an entry keep the
+            estimate.
         """
         super().__init__(
             name,
@@ -323,6 +345,7 @@ class Monatomic(Species):
         self.photoionisation_cross_sections = deepcopy(
             photoionisation_cross_sections
         )
+        self.stark_widths = deepcopy(stark_widths)
 
         # Degeneracies g_i = 2 J_i + 1 and level energies E_i as contiguous
         # arrays, so the electronic sums are one vectorised exp and one dot
@@ -1266,6 +1289,7 @@ def from_file(datafile: str | Path) -> Monatomic | Diatomic | Polyatomic:
             species_data["emission_lines"],
             species_data["sources"],
             species_data.get("photoionisation_cross_sections"),
+            species_data.get("stark_widths"),
         )
     elif number_atoms == 2:
         return Diatomic(

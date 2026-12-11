@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional photoionisation cross sections for atoms and ions
   (`photoionisation_cross_sections` in species files), used for continuum
   radiation in place of the hydrogen-like estimate.
+- Optional electron impact (Stark) widths for the spectral lines of atoms and
+  ions (`stark_widths` in species files), used in place of the estimate.
 
 ### Fixed
 
