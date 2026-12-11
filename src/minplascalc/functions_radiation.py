@@ -1,8 +1,8 @@
 """Radiation functions module.
 
-Spectral quantities include spectral lines and the continuum from free-free
-and free-bound transitions. Molecular bands are not included. Wavelengths are
-vacuum wavelengths.
+Spectral quantities include spectral lines, the continuum from free-free
+and free-bound transitions, and absorption by molecules whose species data
+holds tabulated cross sections. Wavelengths are vacuum wavelengths.
 """
 
 from dataclasses import dataclass
@@ -102,7 +102,10 @@ def total_emission_coefficient(mix: "LTE") -> float:
     r"""
     Compute the LTE total radiation emission coefficient of the plasma.
 
-    The total radiation emission coefficient is returned in W/m^3/sr.
+    The total radiation emission coefficient is returned in W/m^3/sr. It
+    counts the spectral lines in ``emission_lines`` only, so it leaves out
+    the continuum and any molecular absorption cross sections. For those,
+    use :func:`net_emission_coefficient` with a radius of zero.
 
     Parameters
     ----------
@@ -1178,6 +1181,69 @@ def _log_planck_frequency(T: float, frequencies: numpy.ndarray):
     )
 
 
+def _interpolate_in_temperature(
+    T: float, temperatures: numpy.ndarray, cross_sections: numpy.ndarray
+) -> numpy.ndarray:
+    """Cross sections at a temperature, from rows at tabulated temperatures.
+
+    The logarithm of the cross section is taken to be linear in 1/T, as for a
+    Boltzmann factor. Temperatures outside the table use its nearest row.
+    """
+    if T <= temperatures[0]:
+        return cross_sections[0]
+    if T >= temperatures[-1]:
+        return cross_sections[-1]
+    upper = int(numpy.searchsorted(temperatures, T, "right"))
+    low, high = cross_sections[upper - 1], cross_sections[upper]
+    weight = (1 / temperatures[upper - 1] - 1 / T) / (
+        1 / temperatures[upper - 1] - 1 / temperatures[upper]
+    )
+    result = (1 - weight) * low + weight * high
+    both = (low > 0) & (high > 0)
+    result[both] = low[both] ** (1 - weight) * high[both] ** weight
+    return result
+
+
+def _tabulated_absorption(
+    mix: "LTE", frequencies: numpy.ndarray
+) -> numpy.ndarray:
+    """Absorption by species with tabulated absorption cross sections.
+
+    Parameters
+    ----------
+    mix : LTE
+        Plasma mixture object.
+    frequencies : numpy.ndarray
+        Frequencies, in Hz.
+
+    Returns
+    -------
+    numpy.ndarray
+        Absorption coefficient, in m^-1. Each tabulated value applies to the
+        frequencies nearer to its own than to any other, and there is no
+        absorption outside the range of the table.
+    """
+    number_densities = mix._equilibrium_state().number_densities
+    densities, heavy_species = mix._get_species_for_iteration(number_densities)
+    total = numpy.zeros_like(frequencies)
+    for density, species in zip(densities, heavy_species):
+        table = getattr(species, "_cross_section_table", None)
+        if table is None:
+            continue
+        temperatures, samples, cross_sections = table
+        inside = (frequencies >= samples[0]) & (frequencies <= samples[-1])
+        nearest = numpy.searchsorted(
+            (samples[1:] + samples[:-1]) / 2, frequencies[inside]
+        )
+        total[inside] += (
+            density
+            * _interpolate_in_temperature(mix.T, temperatures, cross_sections)[
+                nearest
+            ]
+        )
+    return total
+
+
 def _spectrum(
     mix: "LTE",
     frequencies: numpy.ndarray,
@@ -1189,7 +1255,8 @@ def _spectrum(
 
     Each line has a Voigt emission profile, so that its integral is the
     emission of the line however far the wings are followed. Absorption
-    follows from Kirchhoff's law.
+    follows from Kirchhoff's law. Tabulated absorption cross sections are
+    added whether or not the continuum is.
 
     Returns
     -------
@@ -1211,6 +1278,9 @@ def _spectrum(
         continuum_kappa = _continuum_absorption(mix, frequencies)
         kappa += continuum_kappa
         emission += continuum_kappa * numpy.exp(log_planck)
+    tabulated = _tabulated_absorption(mix, frequencies)
+    kappa += tabulated
+    emission += tabulated * numpy.exp(log_planck)
     return emission, kappa
 
 
@@ -1245,8 +1315,8 @@ def absorption_coefficient(
     r"""
     Compute the LTE spectral absorption coefficient of the plasma.
 
-    Includes spectral lines and the free-free and free-bound continuum. There
-    is no molecular band or molecular photo-absorption yet.
+    Includes spectral lines, the free-free and free-bound continuum, and any
+    tabulated absorption cross sections of molecules.
 
     Parameters
     ----------
@@ -1307,6 +1377,14 @@ def absorption_coefficient(
     absorption by electrons near ions and neutrals. Expect errors of a factor
     of two or more where photoionisation dominates, mainly in the ultraviolet.
     Photodetachment of negative ions is neglected.
+
+    Molecules absorb through their bands and by dissociating or ionising only
+    where their species data has ``absorption_cross_sections`` (see
+    :class:`~minplascalc.species.Diatomic`). These are included whatever the
+    value of ``continuum``. A band spectrum tabulated this way is a sample of
+    the true spectrum: integrals over a wide range of wavelengths are
+    meaningful, but the value at one wavelength is only that of the nearest
+    sample.
     """
     wavelengths = numpy.asarray(wavelengths, dtype=numpy.float64)
     return _spectrum_at_wavelengths(mix, wavelengths, wing_cutoff, continuum)[
@@ -1366,13 +1444,23 @@ def _integration_frequencies(
         getattr(species, "ionisation_energy", 0.0) for species in mix.species
     ]
     highest_energy = max(e for e in ionisation_energies if numpy.isfinite(e))
-    frequencies = numpy.union1d(
-        numpy.geomspace(
-            _MIN_FREQUENCY,
-            (highest_energy + 40 * u.k_b * mix.T) / u.h,
-            _CONTINUUM_POINTS,
-        ),
-        _line_resolving_frequencies(lines, wing_cutoff),
+    tables = [
+        species._cross_section_table[1]  # type: ignore[attr-defined]
+        for species in mix.species
+        if getattr(species, "_cross_section_table", None) is not None
+    ]
+    frequencies = numpy.unique(
+        numpy.concatenate(
+            [
+                numpy.geomspace(
+                    _MIN_FREQUENCY,
+                    (highest_energy + 40 * u.k_b * mix.T) / u.h,
+                    _CONTINUUM_POINTS,
+                ),
+                _line_resolving_frequencies(lines, wing_cutoff),
+                *tables,
+            ]
+        )
     )
     return frequencies[frequencies >= _MIN_FREQUENCY]
 
@@ -1426,8 +1514,9 @@ def net_emission_coefficient(
 
     with the absorption coefficient :math:`\kappa'_\nu` of
     :func:`absorption_coefficient`, which also lists the approximations made.
-    Molecular bands are not included, so the result is too low at temperatures
-    where molecules are present.
+    Molecules only radiate where their species data holds absorption cross
+    sections. Without them the result is too low at temperatures where
+    molecules are present.
     """
     radius = numpy.asarray(radius, dtype=numpy.float64)
     if not numpy.all(numpy.isfinite(radius) & (radius >= 0)):
@@ -1695,8 +1784,9 @@ def rosseland_mean_absorption(
 
     The result is governed by the most transparent parts of the spectrum,
     between the lines. Where the continuum is weak, as in the far ultraviolet,
-    it depends strongly on ``wing_cutoff``. Molecular bands are not included,
-    so it is too low at temperatures where molecules are present.
+    it depends strongly on ``wing_cutoff``. Molecules only absorb where their
+    species data holds absorption cross sections; without them the result is
+    too low at temperatures where molecules are present.
     """
     bands = _band_spectrum(mix, frequency_edges, wing_cutoff, True)
     result = numpy.empty(len(bands))

@@ -215,7 +215,11 @@ class Species(BaseSpecies):
             if not key.startswith("_")
         }
         # Optional data is left out when there is none.
-        for key in ("photoionisation_cross_sections", "stark_widths"):
+        for key in (
+            "photoionisation_cross_sections",
+            "stark_widths",
+            "absorption_cross_sections",
+        ):
             if data.get(key) is None:
                 data.pop(key, None)
         path = datafile if datafile else self.name + ".json"
@@ -512,6 +516,52 @@ class Monatomic(Species):
         return 1.5 * u.k_b + variance / (u.k_b * T**2)
 
 
+def _cross_section_table(
+    data: dict | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Check tabulated absorption cross sections and convert them to arrays.
+
+    Returns
+    -------
+    tuple of numpy.ndarray or None
+        Temperatures (K), frequencies in ascending order (Hz), and the cross
+        sections (m^2) with one row per temperature. None if there is no data.
+
+    Raises
+    ------
+    ValueError
+        If the table is not valid.
+    """
+    if data is None:
+        return None
+    temperatures = np.array(data["temperatures"], dtype=np.float64)
+    wavelengths = np.array(data["wavelengths"], dtype=np.float64)
+    cross_sections = np.array(data["cross_sections"], dtype=np.float64)
+    for name, values in (
+        ("temperatures", temperatures),
+        ("wavelengths", wavelengths),
+    ):
+        if (
+            values.ndim != 1
+            or values.size == 0
+            or not np.all(np.isfinite(values) & (values > 0))
+            or np.any(np.diff(values) <= 0)
+        ):
+            raise ValueError(
+                f"Absorption cross section {name} must be positive and "
+                "increasing."
+            )
+    if cross_sections.shape != (temperatures.size, wavelengths.size):
+        raise ValueError(
+            "Absorption cross sections need one list per temperature, with a "
+            "value for each wavelength."
+        )
+    if not np.all(np.isfinite(cross_sections) & (cross_sections >= 0)):
+        raise ValueError("Absorption cross sections must not be negative.")
+    frequencies = u.c / wavelengths[::-1]
+    return temperatures, frequencies, cross_sections[:, ::-1].copy()
+
+
 class Diatomic(Species):
     def __init__(
         self,
@@ -533,6 +583,7 @@ class Diatomic(Species):
         | None,
         emission_lines: list[tuple[float, float, float]],
         sources: list[str],
+        absorption_cross_sections: dict | None = None,
     ):
         r"""Class for diatomic plasma species.
 
@@ -585,6 +636,20 @@ class Diatomic(Species):
         sources : list[str]
             Each dictionary represents a reference source from which the data
             was obtained.
+        absorption_cross_sections : dict, optional
+            Absorption cross section of the molecule against wavelength and
+            temperature, for its radiation (for example molecular bands). Keys:
+
+            * ``temperatures``: increasing, in K.
+            * ``wavelengths``: increasing, vacuum, in m.
+            * ``cross_sections``: one list per temperature, with a value for
+              each wavelength, in :math:`\text{m}^2` per molecule in local
+              thermodynamic equilibrium, including induced emission.
+
+            Each value applies to the wavelengths nearer to its own than to
+            any other, so a band spectrum with many narrow lines is best given
+            as its values at the tabulated wavelengths, not as averages
+            between them, which would overstate self-absorption.
         """
         super().__init__(
             name,
@@ -605,6 +670,10 @@ class Diatomic(Species):
         self.w_e = w_e
         self.b_e = b_e
         self.sources = deepcopy(sources)
+        self.absorption_cross_sections = deepcopy(absorption_cross_sections)
+        self._cross_section_table = _cross_section_table(
+            absorption_cross_sections
+        )
 
     def __repr__(self):
         return (
@@ -837,6 +906,7 @@ class Polyatomic(Species):
         | None,
         emission_lines: list[tuple[float, float, float]],
         sources: list[str],
+        absorption_cross_sections: dict | None = None,
     ):
         r"""Class for polyatomic plasma species.
 
@@ -893,6 +963,20 @@ class Polyatomic(Species):
         sources : list[str]
             Each dictionary represents a reference source from which the data
             was obtained.
+        absorption_cross_sections : dict, optional
+            Absorption cross section of the molecule against wavelength and
+            temperature, for its radiation (for example molecular bands). Keys:
+
+            * ``temperatures``: increasing, in K.
+            * ``wavelengths``: increasing, vacuum, in m.
+            * ``cross_sections``: one list per temperature, with a value for
+              each wavelength, in :math:`\text{m}^2` per molecule in local
+              thermodynamic equilibrium, including induced emission.
+
+            Each value applies to the wavelengths nearer to its own than to
+            any other, so a band spectrum with many narrow lines is best given
+            as its values at the tabulated wavelengths, not as averages
+            between them, which would overstate self-absorption.
         """
         super().__init__(
             name,
@@ -914,6 +998,10 @@ class Polyatomic(Species):
         self.wi_e = wi_e
         self.abc_e = abc_e
         self.sources = deepcopy(sources)
+        self.absorption_cross_sections = deepcopy(absorption_cross_sections)
+        self._cross_section_table = _cross_section_table(
+            absorption_cross_sections
+        )
 
     def __repr__(self):
         return (
@@ -1309,6 +1397,7 @@ def from_file(datafile: str | Path) -> Monatomic | Diatomic | Polyatomic:
             species_data["electron_cross_section"],
             species_data["emission_lines"],
             species_data["sources"],
+            species_data.get("absorption_cross_sections"),
         )
     else:
         return Polyatomic(
@@ -1329,6 +1418,7 @@ def from_file(datafile: str | Path) -> Monatomic | Diatomic | Polyatomic:
             species_data["electron_cross_section"],
             species_data["emission_lines"],
             species_data["sources"],
+            species_data.get("absorption_cross_sections"),
         )
 
 

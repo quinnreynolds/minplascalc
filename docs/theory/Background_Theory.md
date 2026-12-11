@@ -37,12 +37,11 @@ Things you <b>can</b> calculate with minplascalc:
 - Equilibrium plasma composition in terms of number densities of a specified mixture of species, using the principle of Gibbs free energy minimisation at a specified temperature and pressure
 - Thermodynamic properties at LTE: density {math}`\rho`, (relative) enthalpy {math}`H`, and heat capacity {math}`C_P`.
 - Transport properties at LTE: viscosity {math}`\mu`, electrical conductivity {math}`\sigma`, and thermal conductivity {math}`\kappa`.
-- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`, spectral emission and absorption coefficients including spectral lines and continuum radiation, and net emission coefficient {math}`\epsilon_N`.
+- Radiation properties at LTE: total emission coeffient {math}`\epsilon_{tot}`, spectral emission and absorption coefficients including spectral lines and continuum radiation, and net emission coefficient {math}`\epsilon_N`. Molecules radiate where their species data supplies absorption cross sections.
 
 Things you <b>can't</b> calculate with minplascalc:
 
 - Compositions or thermophysical properties of two-temperature or other non-equilibrium plasmas.
-- Molecular band radiation.
 
 ## Plasma theory
 
@@ -306,7 +305,7 @@ This calculation is exposed to the user in the minplascalc API via a function ca
 
 ### Calculation of radiation properties
 
-Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered. minplascalc can calculate the total emission coefficient of an optically thin plasma, its spectral emission and absorption coefficients, including both spectral lines and continuum radiation, and the net emission coefficient, which accounts for self-absorption. It does not yet include molecular bands.
+Thermal radiation in plasmas is an extensive field of study on its own, and covers a broad range of phenomena including line emission and absorption, continuum radiation, quantum mechanical effects, and many others. These are well documented in references such as Boulos et al (see references in README). Calculation of radiation behaviour becomes particularly complex when absorption effects are considered. minplascalc can calculate the total emission coefficient of an optically thin plasma, its spectral emission and absorption coefficients, including both spectral lines and continuum radiation, and the net emission coefficient, which accounts for self-absorption. Molecules radiate only if their species data includes absorption cross sections.
 
 #### Total radiation emission coefficient
 
@@ -411,6 +410,29 @@ As with other species data, it is up to the user to obtain the cross sections. O
 
 Its calculated cross sections are far better than the estimate for individual states: for the ground state of argon the TOPbase cross section is about four times larger, and for singly charged magnesium about twenty times smaller. In tests on argon, air and two mixtures of carbon, oxygen, silicon and magnesium between 7000 K and 20000 K, using TOPbase changed the optically thin emission by no more than 10 %, but the net emission at radii from 0.1 mm to 10 cm by factors between 0.73 and 1.6. The published data used for the comparisons below cannot tell which is more accurate: agreement improves in some places and worsens in others. The comparisons below use the hydrogen-like estimate.
 
+#### Molecular radiation
+
+Molecules radiate in bands made up of as many as millions of lines, and also by dissociating and ionising. minplascalc does not calculate any of this itself. Instead the species file of a molecule can give its absorption cross section against wavelength and temperature, in `absorption_cross_sections`. For example (shortened to two temperatures and three wavelengths):
+
+```json
+"absorption_cross_sections": {
+  "temperatures": [3000, 4000],
+  "wavelengths": [2.001e-7, 2.003e-7, 2.005e-7],
+  "cross_sections": [
+    [1.2e-24, 8.5e-23, 4.1e-25],
+    [9.7e-24, 2.3e-22, 5.2e-24]
+  ]
+}
+```
+
+There is one list of cross sections (m{math}`^2` per molecule) for each temperature (K), with a value at each vacuum wavelength (m). The values are for molecules in local thermodynamic equilibrium and include induced emission, so that a number density {math}`n` of the molecule adds {math}`n \sigma` to the absorption coefficient, and the matching emission by Kirchhoff's law. Between temperatures, {math}`\ln \sigma` is interpolated linearly in {math}`1/T`; outside them, the nearest is used. Each value applies to the wavelengths nearer to its own than to any other, and there is no absorption outside the range of the table.
+
+A band spectrum has far more lines than a table can resolve. The table should then hold the cross section *at* each wavelength, a sample of the spectrum, and not its average over the surrounding interval. Averaging fills in the gaps between lines and so overstates self-absorption. In tests with CO and SiO, 7000 samples spaced evenly in the logarithm of the wavelength, from 111 nm to 100 {math}`\mu`m, gave net emission coefficients within 11 % of a line-by-line calculation (radii up to 10 cm, 3000 K to 8000 K). Tables of averages were up to seven times too high. Integrals over a range of wavelengths are therefore meaningful, but the absorption coefficient at any one wavelength is not.
+
+As with other species data, it is up to the user to obtain the cross sections, for example from the line lists of ExoMol, HITEMP or Kurucz. The pressure broadening of the lines is part of the table, which therefore applies to one pressure.
+
+These molecules matter at low temperature. In a gas made from equal parts of SiO and CO at 1 atm, adding both (from Kurucz's line lists) raises the net emission coefficient at a radius of 1 cm about 90 times at 4000 K and 4 times at 6000 K. At 8000 K, where most molecules have broken apart, the difference is about 10 %.
+
 #### Net emission coefficient
 
 Much of the radiation emitted by a plasma, particularly in the strong ultraviolet lines, is absorbed again close to where it started. The net emission coefficient is a common way to allow for this. It is the emission minus the absorption at the centre of a sphere of radius {math}`R` and uniform temperature:
@@ -439,7 +461,7 @@ The two published calculations for nitrogen differ from each other by nearly a f
 
 **Results are only as good as the line data.** The comparisons above use line data from the NIST Atomic Spectra Database, which gives transition probabilities for very few Ar+ lines below 200 nm (10, against about 2000 in the calculated line lists of Kurucz). This is why argon is far too low above about 15000 K. Using Kurucz's Ar+ and Ar++ lines instead raises the result for pure argon at 20000 K, compared with Boulos et al, from 0.27 to 0.86 for an optically thin plasma, and from 0.49 to 0.86 at a radius of 2 mm. For argon with 1 % copper at 23000 K it raises the range from 0.11 to 0.44 up to 0.45 to 0.70, and using Kurucz's Cu+ and Cu++ lines as well raises it further, to 0.45 to 0.79. Up to 13000 K the two sources agree within a few percent. Check the line data of the important species before relying on results at high temperature.
 
-Molecular bands are not included, so results are also too low where molecules are present, roughly below 8000 K for air.
+The comparisons above include no molecular radiation, so results are also too low where molecules are present, roughly below 8000 K for air.
 
 #### Frequency bands
 

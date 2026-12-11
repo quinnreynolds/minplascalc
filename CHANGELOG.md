@@ -23,14 +23,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   media: `LTE.calculate_rosseland_mean_absorption(frequency_edges)`.
 - Continuum radiation in the spectral coefficients: photoionisation and
   recombination with hydrogen-like cross sections, and free-free radiation near
-  ions and neutrals. Pass `continuum=False` for the lines alone. Molecular bands
-  are not included, and `calculate_total_emission_coefficient()` still counts
-  lines only.
+  ions and neutrals. Pass `continuum=False` for the lines alone.
+  `calculate_total_emission_coefficient()` still counts atomic lines only.
 - Optional photoionisation cross sections for atoms and ions
   (`photoionisation_cross_sections` in species files), used for continuum
   radiation in place of the hydrogen-like estimate.
 - Optional electron impact (Stark) widths for the spectral lines of atoms and
   ions (`stark_widths` in species files), used in place of the estimate.
+- Optional absorption cross sections for molecules
+  (`absorption_cross_sections` in species files), tabulated against
+  wavelength and temperature, so that molecular bands and photo-absorption are
+  included in the radiation calculations.
 
 ### Fixed
 
