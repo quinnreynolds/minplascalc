@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Electron-neutral cross sections with several terms: `electron_cross_section` in
+  species files may now be a list of `1 + 3n` parameters, a constant plus `n`
+  terms of the form `D2 k^D3 exp(-D4 k^2)`. Files with a float or four
+  parameters are unchanged.
 - Spectral absorption and emission coefficients:
   `LTE.calculate_absorption_coefficient(wavelengths)` and
   `LTE.calculate_spectral_emission_coefficient(wavelengths)`. Lines have Voigt

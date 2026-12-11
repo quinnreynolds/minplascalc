@@ -61,3 +61,63 @@ def test_collision_kernel_matches_scalar_pair_evaluation(T):
 
     for moment in ft.LS_PAIRS:
         assert actual[moment] == pytest.approx(expected[moment], rel=3e-15)
+
+
+def _fresh_mixture(T):
+    return mpc.mixture.lte_from_names(
+        ["O2", "O", "O+", "CO", "C"],
+        x0=[0.5, 0, 0, 0.5, 0],
+        T=T,
+        P=101325.0,
+    )
+
+
+def test_electron_cross_section_terms_add_up():
+    species = _fresh_mixture(8000.0).species[0]
+    one = (2e-20, 1e-21, 1.5, 3e-20)
+    two = (0.0, 4e-21, -1.0, 0.0)
+    for T in (3000.0, 15000.0):
+        for s in (1, 3, 7):
+            species.electron_cross_section = one
+            first = ft.Qe(species, 1, s, T)
+            species.electron_cross_section = (0.0, *one[1:])
+            second = ft.Qe(species, 1, s, T)
+            species.electron_cross_section = (*one, *two[1:])
+            third = ft.Qe(species, 1, s, T)
+            species.electron_cross_section = (0.0, *two[1:])
+            fourth = ft.Qe(species, 1, s, T)
+            assert third == pytest.approx(first + fourth, rel=1e-13)
+            assert first - second == pytest.approx(one[0], rel=1e-12)
+
+
+@pytest.mark.parametrize("bad", [(1e-20, 1e-21), (1e-20,) * 5, "x", [], None])
+def test_invalid_electron_cross_section_is_rejected(bad):
+    species = _fresh_mixture(8000.0).species[0]
+    species.electron_cross_section = bad
+    with pytest.raises(ValueError, match="electron cross section"):
+        ft.Qe(species, 1, 1, 8000.0)
+
+
+@pytest.mark.parametrize("T", [2000.0, 12000.0])
+def test_kernel_handles_species_with_different_numbers_of_terms(T):
+    mixture = _fresh_mixture(T)
+    by_name = {sp.name: sp for sp in mixture.species}
+    by_name["O2"].electron_cross_section = (
+        2e-20, 1e-21, 1.5, 3e-20, -5e-21, 0.4, 1e-20, 2e-21, 3.0, 5e-20,
+    )  # fmt: skip
+    by_name["O"].electron_cross_section = (3e-20, 4e-21, -1.0, 0.0)
+    by_name["C"].electron_cross_section = 5e-19  # hard sphere
+    state = mixture._equilibrium_state()
+
+    actual = mixture._collision_model().evaluate(
+        state.number_densities, T, ft.LS_PAIRS
+    )
+
+    e = next(i for i, sp in enumerate(mixture.species) if sp.name == "e")
+    for k, species in enumerate(mixture.species):
+        if species.charge_number != 0:
+            continue
+        pair = ft._qe_pair(species, T)
+        for l, s in ft.LS_PAIRS:
+            assert actual[l, s][e, k] == pytest.approx(pair[s], rel=1e-13)
+            assert actual[l, s][k, e] == pytest.approx(pair[s], rel=1e-13)

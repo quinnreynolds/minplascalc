@@ -166,8 +166,10 @@ class Species(BaseSpecies):
         electron_cross_section : float | tuple[float, ...] | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
-            Either a single constant value, or a 4-tuple of empirical
-            fitting parameters.
+            Either a single constant value (a hard sphere), or a list of
+            ``1 + 3n`` empirical fitting parameters
+            ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
+            described in :func:`~minplascalc.functions_transport.Qe`.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains
@@ -277,8 +279,10 @@ class Monatomic(Species):
         electron_cross_section : float | tuple[float, ...] | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
-            Either a single constant value, or a 4-tuple of empirical fitting
-            parameters.
+            Either a single constant value (a hard sphere), or a list of
+            ``1 + 3n`` empirical fitting parameters
+            ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
+            described in :func:`~minplascalc.functions_transport.Qe`.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains
@@ -624,8 +628,10 @@ class Diatomic(Species):
         electron_cross_section : float | tuple[float, ...] | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
-            Either a single constant value, or a 4-tuple of empirical fitting
-            parameters.
+            Either a single constant value (a hard sphere), or a list of
+            ``1 + 3n`` empirical fitting parameters
+            ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
+            described in :func:`~minplascalc.functions_transport.Qe`.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains
@@ -951,8 +957,10 @@ class Polyatomic(Species):
         electron_cross_section : float | tuple[float, ...] | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
-            Either a single constant value, or a 4-tuple of empirical fitting
-            parameters.
+            Either a single constant value (a hard sphere), or a list of
+            ``1 + 3n`` empirical fitting parameters
+            ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
+            described in :func:`~minplascalc.functions_transport.Qe`.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains

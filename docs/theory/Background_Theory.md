@@ -221,13 +221,15 @@ where {math}`\bar{\gamma}` is the Euler gamma constant, and {math}`C_0` and {mat
 $$C_1^{l=1}=4, \\quad C_1^{l=2}=12, \\quad C_1^{l=3}=12, \\quad C_1^{l=4}=16$$
 $$C_2^{l=1}=\\frac{1}{2}, \\quad C_2^{l=2}=1, \\quad C_2^{l=3}=\\frac{7}{6}, \\quad C_2^{l=4}=\\frac{4}{3}$$
 
-Calculation of the electron-neutral collision integral {math}`\theta_e` from first principles is an extremely complex process and requires detailed knowledge of quantum mechanical properties of the target species. The complexity also increases rapidly as the atomic mass of the target increases and multiple excited states become relevant. In light of this, minplascalc opts for a simple empirical formulation which can be fitted to experimental or theoretical data to obtain an estimate of the collision integral for the neutral species of interest.
+Calculation of the electron-neutral collision integral {math}`\theta_e` from first principles is an extremely complex process and requires detailed knowledge of quantum mechanical properties of the target species. The complexity also increases rapidly as the atomic mass of the target increases and multiple excited states become relevant. In light of this, minplascalc opts for a simple empirical formulation which can be fitted to experimental or theoretical data to obtain an estimate of the collision integral for the neutral species of interest. The momentum transfer cross section is written as a constant plus a sum of terms in the wave number {math}`k = m_r g / \\hbar`:
 
-$$ \\Omega\_{ej}^{(l)} \\approx D_1 + D_2 \\left( \\frac{m_r g}{\\hbar} \\right) ^{D_3} \\exp \\left( -D_4 \\left( \\frac{m_r g}{\\hbar} \\right)^2 \\right) $$
+$$ \\Omega\_{ej}^{(l)} \\approx D_1 + \\sum_i D_{2,i} k^{D_{3,i}} \\exp \\left( -D_{4,i} k^2 \\right) $$
 
-In cases where insufficient data is available, a very crude hard sphere cross section approximation can be implemented by specifying only $D_1$ and setting the remaining {math}`D_i` to zero. In all other cases, the {math}`D_i` are fitted to momentum cross section curves obtained from literature. Performing the second collision integral integration step then yields:
+A single term is the minimal form; further terms follow resonances and minima, such as the Ramsauer-Townsend minimum of argon. In cases where insufficient data is available, a very crude hard sphere cross section approximation can be implemented by specifying only $D_1$. In all other cases, the parameters are fitted to momentum transfer cross section curves obtained from literature (for example, from the LXCat database). Performing the second collision integral integration step term by term then yields:
 
-$$\\theta_e = D_1 + \\frac{\\Gamma(s+2+D_3/2) D_2 \\tau^{D_3}}{\\Gamma(s+2) \\left( D_4 \\tau^2 + 1\\right) ^ {s+2+D_3/2}}, \\quad \\tau = \\frac{\\sqrt{2 m_r k_B T}}{\\hbar}$$
+$$\\theta_e = D_1 + \\sum_i \\frac{\\Gamma(s+2+D_{3,i}/2) D_{2,i} \\tau^{D_{3,i}}}{\\Gamma(s+2) \\left( D_{4,i} \\tau^2 + 1\\right) ^ {s+2+D_{3,i}/2}}, \\quad \\tau = \\frac{\\sqrt{2 m_r k_B T}}{\\hbar}$$
+
+In the species files, `electron_cross_section` is either a single number (the hard sphere {math}`D_1`) or a list of {math}`1 + 3n` numbers {math}`[D_1, D_{2,1}, D_{3,1}, D_{4,1}, D_{2,2}, \\ldots]` in SI units.
 
 #### {math}`q` matrices
 

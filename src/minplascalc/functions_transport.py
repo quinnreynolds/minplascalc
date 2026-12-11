@@ -1131,28 +1131,36 @@ def Qe(species_i: "Species", l: int, s: int, T: float) -> float:
     increases and multiple excited states become relevant.
     In light of this, minplascalc opts for a simple empirical formulation which
     can be fitted to experimental or theoretical data to obtain an estimate of
-    the collision integral for the neutral species of interest:
+    the collision integral for the neutral species of interest. The momentum
+    transfer cross section is written as a constant plus a sum of terms in the
+    wave number :math:`k = m_r g / \hbar`:
 
     .. math::
 
         \Omega_{ej}^{(l)} \approx
             D_1
-            + D_2 \left( \frac{m_r g}{\hbar} \right) ^{D_3}
-            \exp \left( -D_4 \left( \frac{m_r g}{\hbar} \right)^2 \right)
+            + \sum_i D_{2,i} k^{D_{3,i}}
+              \exp \left( -D_{4,i} k^2 \right)
 
-    In cases where insufficient data is available, a very crude hard sphere
-    cross section approximation can be implemented by specifying only
-    :math:`D_1` and setting the remaining :math:`D_i` to zero. In all other
-    cases, the :math:`D_i` are fitted to momentum cross section curves obtained
-    from literature. Performing the second collision integral integration step
-    then yields:
+    A single term is the minimal form; more terms follow resonances and
+    minima such as the Ramsauer-Townsend minimum of argon. In cases where
+    insufficient data is available, a very crude hard sphere cross section
+    approximation can be implemented by specifying only :math:`D_1`. In all
+    other cases, the parameters are fitted to momentum transfer cross section
+    curves obtained from literature. Performing the second collision integral
+    integration step is possible term by term, and yields:
 
     .. math::
 
-        \theta_e = D_1 + \frac{\Gamma(s+2+D_3/2) D_2 \tau^{D_3}}
-            {\Gamma(s+2) \left( D_4 \tau^2 + 1\right) ^ {s+2+D_3/2}}
+        \theta_e = D_1 + \sum_i \frac{\Gamma(s+2+D_{3,i}/2) D_{2,i}
+            \tau^{D_{3,i}}}
+            {\Gamma(s+2) \left( D_{4,i} \tau^2 + 1\right) ^ {s+2+D_{3,i}/2}}
 
     where :math:`\tau = \frac{\sqrt{2 m_r k_B T}}{\hbar}`.
+
+    The species data hold ``electron_cross_section`` as either a float
+    (:math:`D_1` only) or a list of :math:`1 + 3n` numbers,
+    :math:`[D_1, D_{2,1}, D_{3,1}, D_{4,1}, D_{2,2}, \ldots]`, in SI units.
 
     References
     ----------
@@ -1162,17 +1170,49 @@ def Qe(species_i: "Species", l: int, s: int, T: float) -> float:
     --------
     - LXCat Database: http://www.lxcat.net/
     """
-    if isinstance(species_i.electron_cross_section, (tuple, list)):
-        D1, D2, D3, D4 = species_i.electron_cross_section
-    elif isinstance(species_i.electron_cross_section, float):
-        D1, D2, D3, D4 = species_i.electron_cross_section, 0, 0, 0
-    else:
-        raise ValueError("Invalid electron cross section data.")
-    barg = D3 / 2 + s + 2
+    D1, terms = _electron_terms(species_i.electron_cross_section)
     tau = np.sqrt(2 * u.m_e * u.k_b * T) / u.hbar
-    return D1 + D2 * tau**D3 * gamma(barg) / (
-        gamma(s + 2) * (D4 * tau**2 + 1) ** barg
-    )
+    return _electron_average(D1, terms, tau, s)
+
+
+def _electron_terms(
+    cross_section: "float | tuple[float, ...] | list[float] | None",
+) -> tuple[float, np.ndarray]:
+    """Split ``electron_cross_section`` into its constant and its terms.
+
+    Returns the constant :math:`D_1` and an array of shape ``(n, 3)`` holding
+    :math:`(D_2, D_3, D_4)` of each of the ``n`` terms (none for a float).
+
+    Raises
+    ------
+    ValueError
+        If the data are not a float or a list of 1 + 3n numbers.
+    """
+    if isinstance(cross_section, (int, float)) and not isinstance(
+        cross_section, bool
+    ):
+        return float(cross_section), np.zeros((0, 3))
+    if isinstance(cross_section, (tuple, list)):
+        values = np.asarray(cross_section, dtype=float)
+        if values.size >= 4 and (values.size - 1) % 3 == 0:
+            return float(values[0]), values[1:].reshape(-1, 3)
+    raise ValueError("Invalid electron cross section data.")
+
+
+def _electron_average(
+    D1: float, terms: np.ndarray, tau: float, s: int
+) -> float:
+    """Maxwell average of the electron-neutral cross section, order s."""
+    total = D1
+    for D2, D3, D4 in terms:
+        barg = D3 / 2 + s + 2
+        total += (
+            D2
+            * tau**D3
+            * gamma(barg)
+            / (gamma(s + 2) * (D4 * tau**2 + 1) ** barg)
+        )
+    return total
 
 
 #: Largest energy-moment order with its own fit coefficients, per l.
@@ -1736,24 +1776,9 @@ def _qe_pair(species_neutral: "Species", T: float) -> dict[int, float]:
     ``Qe`` does not depend on l, so only the distinct s values are
     evaluated.
     """
-    cross_section = species_neutral.electron_cross_section
-    if isinstance(cross_section, (tuple, list)):
-        D1, D2, D3, D4 = cross_section
-    elif isinstance(cross_section, float):
-        D1, D2, D3, D4 = cross_section, 0, 0, 0
-    else:
-        raise ValueError("Invalid electron cross section data.")
-
+    D1, terms = _electron_terms(species_neutral.electron_cross_section)
     tau = np.sqrt(2 * u.m_e * u.k_b * T) / u.hbar
-    tau_pow = tau**D3
-    tau_sq = D4 * tau**2 + 1
-    out = {}
-    for s in _S_VALUES:
-        barg = D3 / 2 + s + 2
-        out[s] = D1 + D2 * tau_pow * gamma(barg) / (
-            gamma(s + 2) * tau_sq**barg
-        )
-    return out
+    return {s: _electron_average(D1, terms, tau, s) for s in _S_VALUES}
 
 
 def _qtr_pair(
@@ -1879,24 +1904,29 @@ class _CollisionModel:
             (i for i, sp in enumerate(species) if sp.name == "e"), -1
         )
         self.fit_parameters = np.zeros((n, n, 5))
-        self.electron_parameters = np.zeros((n, 4))
-        self.electron_gamma_ratios = np.zeros((n, 8))
+        parsed = {}
+        for i, sp in enumerate(species):
+            cross_section = getattr(sp, "electron_cross_section", None)
+            if cross_section is not None and sp.charge_number == 0:
+                parsed[i] = _electron_terms(cross_section)
+        n_terms = max(
+            (terms.shape[0] for _, terms in parsed.values()), default=0
+        )
+        # Zero-padded: a term with D2 = 0 adds nothing to the average.
+        self.electron_constants = np.zeros(n)
+        self.electron_terms = np.zeros((n, n_terms, 3))
+        self.electron_gamma_ratios = np.zeros((n, n_terms, 8))
         self.resonant = np.zeros((n, n), dtype=np.bool_)
         self.resonant_parameters = np.zeros((n, n, 3))
 
-        for i, sp in enumerate(species):
-            cross_section = getattr(sp, "electron_cross_section", None)
-            if isinstance(cross_section, (tuple, list)):
-                D1, D2, D3, D4 = cross_section
-            elif isinstance(cross_section, float):
-                D1, D2, D3, D4 = cross_section, 0.0, 0.0, 0.0
-            else:
-                continue
-            self.electron_parameters[i] = D1, D2, D3, D4
-            for s in _S_VALUES:
-                self.electron_gamma_ratios[i, s] = gamma(
-                    D3 / 2 + s + 2
-                ) / gamma(s + 2)
+        for i, (constant, terms) in parsed.items():
+            self.electron_constants[i] = constant
+            self.electron_terms[i, : terms.shape[0]] = terms
+            for m, (_, D3, _) in enumerate(terms):
+                for s in _S_VALUES:
+                    self.electron_gamma_ratios[i, m, s] = gamma(
+                        D3 / 2 + s + 2
+                    ) / gamma(s + 2)
 
         for i, species_i in enumerate(species):
             for j, species_j in enumerate(species):
@@ -1917,10 +1947,7 @@ class _CollisionModel:
         if species_i.name == "e" or species_j.name == "e":
             self.kinds[i, j] = _PAIR_ELECTRON_NEUTRAL
             neutral = species_j if species_i.name == "e" else species_i
-            if not isinstance(
-                neutral.electron_cross_section, (tuple, list, float)
-            ):
-                raise ValueError("Invalid electron cross section data.")
+            _electron_terms(neutral.electron_cross_section)
             return
 
         if z_i == 0 and z_j == 0:
@@ -1964,7 +1991,8 @@ class _CollisionModel:
             self.charges,
             self.electron_index,
             self.fit_parameters,
-            self.electron_parameters,
+            self.electron_constants,
+            self.electron_terms,
             self.electron_gamma_ratios,
             self.resonant,
             self.resonant_parameters,
@@ -2020,7 +2048,8 @@ def _collision_integrals_kernel(
     charges: np.ndarray,
     electron_index: int,
     fit_parameters: np.ndarray,
-    electron_parameters: np.ndarray,
+    electron_constants: np.ndarray,
+    electron_terms: np.ndarray,
     electron_gamma_ratios: np.ndarray,
     resonant: np.ndarray,
     resonant_parameters: np.ndarray,
@@ -2068,20 +2097,19 @@ def _collision_integrals_kernel(
 
             if kind == _PAIR_ELECTRON_NEUTRAL:
                 neutral = j if i == electron_index else i
-                D1, D2, D3, D4 = electron_parameters[neutral]
                 tau = np.sqrt(2 * u.m_e * u.k_b * T) / u.hbar
-                tau_pow = tau**D3
-                tau_sq = D4 * tau**2 + 1
                 for k in range(moments.shape[0]):
                     s = moments[k, 1]
-                    barg = D3 / 2 + s + 2
-                    values[k, i, j] = (
-                        D1
-                        + D2
-                        * tau_pow
-                        * electron_gamma_ratios[neutral, s]
-                        / tau_sq**barg
-                    )
+                    total = electron_constants[neutral]
+                    for m in range(electron_terms.shape[1]):
+                        D2, D3, D4 = electron_terms[neutral, m]
+                        total += (
+                            D2
+                            * tau**D3
+                            * electron_gamma_ratios[neutral, m, s]
+                            / (D4 * tau**2 + 1) ** (D3 / 2 + s + 2)
+                        )
+                    values[k, i, j] = total
                 continue
 
             sigma = fit_parameters[i, j, 0]
