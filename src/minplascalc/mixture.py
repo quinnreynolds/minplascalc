@@ -1562,6 +1562,36 @@ class LTE:
             self, frequency_edges, path_length, wing_cutoff, continuum
         )
 
+    def calculate_rosseland_mean_absorption(
+        self,
+        frequency_edges: "ArrayLike",
+        wing_cutoff: float = 1000.0,
+    ) -> np.ndarray:
+        r"""Calculate the Rosseland mean absorption coefficient of bands.
+
+        **For optically thick media only**, where radiation diffuses through
+        the plasma. For anything thinner, including most electric arcs, use
+        :meth:`calculate_band_coefficients`. See
+        :func:`~minplascalc.functions_radiation.rosseland_mean_absorption`.
+
+        Parameters
+        ----------
+        frequency_edges : array_like
+            Frequencies that bound the bands, in Hz, in ascending order. N + 1
+            values define N adjoining bands.
+        wing_cutoff : float, optional
+            Extent of each line in half widths. The default is 1000.
+
+        Returns
+        -------
+        numpy.ndarray
+            Rosseland mean absorption coefficient of each band, in
+            :math:`\text{m}^{-1}`.
+        """
+        return functions_radiation.rosseland_mean_absorption(
+            self, frequency_edges, wing_cutoff
+        )
+
 
 class LTEWithoutElectrons(LTE):
     """LTE mixture class specifically for cases without electrons."""

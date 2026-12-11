@@ -1492,6 +1492,71 @@ def _mean_absorption(
     return lowest - numpy.log(transmitted) / path_length
 
 
+def _band_spectrum(
+    mix: "LTE",
+    frequency_edges: "ArrayLike",
+    wing_cutoff: float,
+    continuum: bool,
+) -> list[tuple[numpy.ndarray, numpy.ndarray]]:
+    """Absorption spectrum across each of a set of adjoining bands.
+
+    Parameters
+    ----------
+    mix : LTE
+        Plasma mixture.
+    frequency_edges : array_like
+        Frequencies that bound the bands, in Hz, in ascending order.
+    wing_cutoff : float
+        Extent of each line in half widths.
+    continuum : bool
+        Include continuum radiation.
+
+    Returns
+    -------
+    list of tuple
+        For each band, frequencies from one edge to the other (Hz), and the
+        absorption coefficient at each of them (m^-1).
+
+    Raises
+    ------
+    ValueError
+        If the band edges are not valid.
+    """
+    edges = numpy.asarray(frequency_edges, dtype=numpy.float64)
+    if (
+        edges.ndim != 1
+        or edges.size < 2
+        or not numpy.all(numpy.isfinite(edges) & (edges > 0))
+        or numpy.any(numpy.diff(edges) <= 0)
+    ):
+        raise ValueError(
+            "Band edges must be two or more positive frequencies in "
+            "ascending order."
+        )
+
+    lines = _spectral_lines(mix)
+    frequencies = numpy.unique(
+        numpy.concatenate(
+            [_integration_frequencies(mix, lines, wing_cutoff)]
+            + [
+                numpy.geomspace(low, high, _BAND_POINTS)
+                for low, high in zip(edges[:-1], edges[1:])
+            ]
+            + [edges]
+        )
+    )
+    frequencies = frequencies[
+        (frequencies >= edges[0]) & (frequencies <= edges[-1])
+    ]
+    _, kappa = _spectrum(mix, frequencies, lines, wing_cutoff, continuum)
+    starts = numpy.searchsorted(frequencies, edges[:-1], "left")
+    stops = numpy.searchsorted(frequencies, edges[1:], "right")
+    return [
+        (frequencies[start:stop], kappa[start:stop])
+        for start, stop in zip(starts, stops)
+    ]
+
+
 def band_coefficients(
     mix: "LTE",
     frequency_edges: "ArrayLike",
@@ -1554,55 +1619,101 @@ def band_coefficients(
     A path length of zero gives the Planck mean absorption coefficient, and
     the emission of an optically thin plasma. As the path length grows
     :math:`\kappa_b` falls, towards the smallest value of
-    :math:`\kappa'_\nu` in the band. This is not the Rosseland mean.
+    :math:`\kappa'_\nu` in the band. This is not the Rosseland mean; for
+    that see :func:`rosseland_mean_absorption`.
     """
-    edges = numpy.asarray(frequency_edges, dtype=numpy.float64)
-    if (
-        edges.ndim != 1
-        or edges.size < 2
-        or not numpy.all(numpy.isfinite(edges) & (edges > 0))
-        or numpy.any(numpy.diff(edges) <= 0)
-    ):
-        raise ValueError(
-            "Band edges must be two or more positive frequencies in "
-            "ascending order."
-        )
     if not (numpy.isfinite(path_length) and path_length >= 0):
         raise ValueError("Path length must be finite and not negative.")
 
-    lines = _spectral_lines(mix)
-    frequencies = numpy.unique(
-        numpy.concatenate(
-            [_integration_frequencies(mix, lines, wing_cutoff)]
-            + [
-                numpy.geomspace(low, high, _BAND_POINTS)
-                for low, high in zip(edges[:-1], edges[1:])
-            ]
-            + [edges]
-        )
-    )
-    frequencies = frequencies[
-        (frequencies >= edges[0]) & (frequencies <= edges[-1])
-    ]
-    _, kappa = _spectrum(mix, frequencies, lines, wing_cutoff, continuum)
-    log_planck = _log_planck_frequency(mix.T, frequencies)
-
-    emission = numpy.empty(edges.size - 1)
-    absorption = numpy.empty(edges.size - 1)
-    starts = numpy.searchsorted(frequencies, edges[:-1], "left")
-    stops = numpy.searchsorted(frequencies, edges[1:], "right")
-    for i, (start, stop) in enumerate(zip(starts, stops)):
-        band = slice(start, stop)
+    bands = _band_spectrum(mix, frequency_edges, wing_cutoff, continuum)
+    emission = numpy.empty(len(bands))
+    absorption = numpy.empty(len(bands))
+    for i, (frequencies, kappa) in enumerate(bands):
+        log_planck = _log_planck_frequency(mix.T, frequencies)
         # Scaled by the largest value, as the Planck function underflows in
         # bands at very high frequency.
-        peak = log_planck[band].max()
-        weights = numpy.exp(log_planck[band] - peak)
+        peak = log_planck.max()
+        weights = numpy.exp(log_planck - peak)
         absorption[i] = _mean_absorption(
-            frequencies[band], weights, kappa[band], path_length
+            frequencies, weights, kappa, path_length
         )
         emission[i] = (
-            absorption[i]
-            * numpy.exp(peak)
-            * trapezoid(weights, frequencies[band])
+            absorption[i] * numpy.exp(peak) * trapezoid(weights, frequencies)
         )
     return emission, absorption
+
+
+def rosseland_mean_absorption(
+    mix: "LTE",
+    frequency_edges: "ArrayLike",
+    wing_cutoff: float = 1000.0,
+) -> numpy.ndarray:
+    r"""
+    Compute the Rosseland mean absorption coefficient of frequency bands.
+
+    **For optically thick media only.**
+
+    Parameters
+    ----------
+    mix : LTE
+        Plasma mixture object containing species and temperature information.
+    frequency_edges : array_like
+        Frequencies that bound the bands, in Hz, in ascending order. N + 1
+        values define N adjoining bands.
+    wing_cutoff : float, optional
+        Each line contributes out to this many half widths from its centre.
+        The default is 1000.
+
+    Returns
+    -------
+    numpy.ndarray
+        Rosseland mean absorption coefficient of each band, in
+        :math:`\text{m}^{-1}`.
+
+    Warnings
+    --------
+    The Rosseland mean applies only to optically thick media, where the plasma
+    is many times larger than the mean free path :math:`1 / \kappa_R`, so
+    that radiation diffuses through it. Do not use it for plasma that is
+    optically thin or in between, which includes most electric arcs: it can
+    underestimate emission by orders of magnitude. Use
+    :func:`band_coefficients` there instead.
+
+    Notes
+    -----
+    The mean is taken over the inverse of the absorption coefficient, weighted
+    by the temperature derivative of the Planck function:
+
+    .. math::
+
+        \frac{1}{\kappa_R} = \frac{\int_b \frac{1}{\kappa'_\nu}
+            \frac{\partial B_\nu}{\partial T} d\nu}
+            {\int_b \frac{\partial B_\nu}{\partial T} d\nu}
+
+    with the absorption coefficient :math:`\kappa'_\nu` of
+    :func:`absorption_coefficient`, including continuum radiation.
+
+    The result is governed by the most transparent parts of the spectrum,
+    between the lines. Where the continuum is weak, as in the far ultraviolet,
+    it depends strongly on ``wing_cutoff``. Molecular bands are not included,
+    so it is too low at temperatures where molecules are present.
+    """
+    bands = _band_spectrum(mix, frequency_edges, wing_cutoff, True)
+    result = numpy.empty(len(bands))
+    for i, (frequencies, kappa) in enumerate(bands):
+        x = u.h * frequencies / (u.k_b * mix.T)
+        # dB/dT is B x / (T (1 - exp(-x))). Factors that do not depend on
+        # frequency cancel, and the logarithm avoids underflow.
+        log_weights = (
+            _log_planck_frequency(mix.T, frequencies)
+            + numpy.log(x)
+            - numpy.log(-numpy.expm1(-x))
+        )
+        weights = numpy.exp(log_weights - log_weights.max())
+        # A frequency with no absorption at all makes the mean zero.
+        with numpy.errstate(divide="ignore", invalid="ignore"):
+            inverse = numpy.where(weights > 0, weights / kappa, 0)
+        result[i] = trapezoid(weights, frequencies) / trapezoid(
+            inverse, frequencies
+        )
+    return result

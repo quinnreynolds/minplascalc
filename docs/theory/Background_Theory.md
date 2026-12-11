@@ -463,3 +463,19 @@ emission, absorption = mixture.calculate_band_coefficients(
 The path length matters a great deal, because absorption varies enormously within a band. For argon at 15000 K and atmospheric pressure, the absorption coefficient of the band from 100 nm to 200 nm is 18 m{math}`^{-1}` for {math}`L = 0`, 0.87 m{math}`^{-1}` for 1 mm and 0.31 m{math}`^{-1}` for 10 mm.
 
 A path length of zero gives the Planck mean absorption coefficient, and the emission of an optically thin plasma. For very long paths {math}`\kappa_b` approaches the smallest absorption coefficient in the band, because only the most transparent frequencies still get through. This is not the Rosseland mean.
+
+##### Rosseland mean
+
+**For optically thick media only**, where the plasma is many times larger than the mean free path of the radiation, so that radiation diffuses through it. The Rosseland mean absorption coefficient {math}`\kappa_R` averages the inverse of the absorption coefficient, weighted by the temperature derivative of the Planck function:
+
+```{math}
+\frac{1}{\kappa_R} = \frac{\int_b \frac{1}{\kappa'_\nu} \frac{\partial B_\nu}{\partial T} d\nu}{\int_b \frac{\partial B_\nu}{\partial T} d\nu}
+```
+
+```python
+absorption = mixture.calculate_rosseland_mean_absorption(
+    frequency_edges=[3e13, 7.5e14, 1.5e15, 3e15, 1e16],  # Hz, four bands
+)
+```
+
+Most electric arcs are not optically thick in this sense, and using the Rosseland mean for them can underestimate emission by orders of magnitude. Use the band coefficients above instead.

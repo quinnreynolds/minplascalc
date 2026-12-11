@@ -1,4 +1,4 @@
-"""Tests for emission and absorption coefficients of frequency bands."""
+"""Tests for coefficients of frequency bands, including Rosseland means."""
 
 import numpy as np
 import pytest
@@ -154,3 +154,59 @@ def test_invalid_band_edges(oxygen, edges):
 def test_invalid_path_length(oxygen, path_length):
     with pytest.raises(ValueError, match="Path length"):
         oxygen.calculate_band_coefficients(EDGES, path_length)
+
+
+def _fake_spectrum(monkeypatch, absorption):
+    """Replace the spectrum with a chosen absorption coefficient."""
+
+    def spectrum(mix, frequencies, lines, wing_cutoff, continuum):
+        return np.zeros_like(frequencies), absorption(frequencies)
+
+    monkeypatch.setattr(rad, "_spectrum", spectrum)
+
+
+def test_rosseland_mean_matches_its_definition(oxygen, spectra):
+    result = oxygen.calculate_rosseland_mean_absorption(EDGES)
+
+    assert result.shape == (3,)
+    for value, (frequencies, kappa, _) in zip(result, spectra):
+        # Temperature derivative of the Planck function by finite difference.
+        slope = np.exp(rad._log_planck_frequency(T + 1, frequencies)) - np.exp(
+            rad._log_planck_frequency(T - 1, frequencies)
+        )
+        expected = trapezoid(slope, frequencies) / trapezoid(
+            slope / kappa, frequencies
+        )
+        assert value == pytest.approx(expected, rel=1e-2)
+        assert kappa.min() <= value <= kappa.max()
+
+
+def test_rosseland_mean_of_a_grey_gas(oxygen, monkeypatch):
+    _fake_spectrum(monkeypatch, lambda f: np.full_like(f, 3.0))
+
+    result = oxygen.calculate_rosseland_mean_absorption(EDGES)
+
+    assert result == pytest.approx([3.0, 3.0, 3.0])
+
+
+def test_transparent_gap_gives_zero_rosseland_mean(oxygen, monkeypatch):
+    # No absorption between 1e15 and 1.2e15 Hz, which is in the second band.
+    _fake_spectrum(
+        monkeypatch,
+        lambda f: np.where((f > 1e15) & (f < 1.2e15), 0.0, 3.0),
+    )
+
+    result = oxygen.calculate_rosseland_mean_absorption(EDGES)
+
+    assert result == pytest.approx([3.0, 0.0, 3.0])
+
+
+def test_rosseland_mean_where_the_planck_function_underflows(oxygen):
+    result = oxygen.calculate_rosseland_mean_absorption([5e17, 6e17])
+
+    assert np.isfinite(result[0]) and result[0] >= 0
+
+
+def test_rosseland_mean_checks_the_band_edges(oxygen):
+    with pytest.raises(ValueError, match="Band edges"):
+        oxygen.calculate_rosseland_mean_absorption([2e15, 1e15])

@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Emission and absorption coefficients of frequency bands, for radiation
   transport models:
   `LTE.calculate_band_coefficients(frequency_edges, path_length)`.
+- Rosseland mean absorption coefficient of frequency bands, for optically thick
+  media: `LTE.calculate_rosseland_mean_absorption(frequency_edges)`.
 - Continuum radiation in the spectral coefficients: photoionisation and
   recombination with hydrogen-like cross sections, and free-free radiation near
   ions and neutrals. Pass `continuum=False` for the lines alone. Molecular bands
