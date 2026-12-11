@@ -24,7 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Continuum radiation in the spectral coefficients: photoionisation and
   recombination with hydrogen-like cross sections, and free-free radiation near
   ions and neutrals. Pass `continuum=False` for the lines alone.
-  `calculate_total_emission_coefficient()` still counts atomic lines only.
 - Optional photoionisation cross sections for atoms and ions
   (`photoionisation_cross_sections` in species files), used for continuum
   radiation in place of the hydrogen-like estimate.
@@ -34,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`absorption_cross_sections` in species files), tabulated against
   wavelength and temperature, so that molecular bands and photo-absorption are
   included in the radiation calculations.
+
+### Changed
+
+- `calculate_total_emission_coefficient()` now includes continuum radiation
+  and molecular cross sections, so it equals
+  `calculate_net_emission_coefficient(0)`. Pass `continuum=False` to leave the
+  continuum out, which for species without cross section tables gives the
+  previous result.
 
 ### Fixed
 

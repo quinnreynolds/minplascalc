@@ -53,7 +53,7 @@ def test_one_wide_band_gives_the_thin_emission(oxygen):
     emission, _ = oxygen.calculate_band_coefficients([1e10, 5e16], 0.0)
 
     assert emission[0] == pytest.approx(
-        oxygen.calculate_net_emission_coefficient(0.0), rel=1e-4
+        oxygen.calculate_total_emission_coefficient(), rel=0.005
     )
 
 

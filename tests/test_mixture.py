@@ -322,7 +322,9 @@ def test_emission_coefficient_simple(mixture_simple, T, P, result, tol):
     mixture_simple.T = T
     mixture_simple.P = P
 
-    thisresult = mixture_simple.calculate_total_emission_coefficient()
+    thisresult = mixture_simple.calculate_total_emission_coefficient(
+        continuum=False
+    )
     assert thisresult == pytest.approx(result, abs=tol)
 
 
@@ -337,7 +339,9 @@ def test_emission_coefficient_simple(mixture_simple, T, P, result, tol):
 def test_emission_coefficient_complex(mixture_complex, x0, result, tol):
     mixture_complex.x0 = x0
 
-    thisresult = mixture_complex.calculate_total_emission_coefficient()
+    thisresult = mixture_complex.calculate_total_emission_coefficient(
+        continuum=False
+    )
 
     assert thisresult == pytest.approx(result, abs=tol)
 

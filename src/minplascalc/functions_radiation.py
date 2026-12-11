@@ -98,19 +98,21 @@ _LINE_MATCH_TOLERANCE = 1e-5
 _VOIGT_ASYMPTOTIC_LIMIT = 40.0
 
 
-def total_emission_coefficient(mix: "LTE") -> float:
+def total_emission_coefficient(mix: "LTE", continuum: bool = True) -> float:
     r"""
     Compute the LTE total radiation emission coefficient of the plasma.
 
-    The total radiation emission coefficient is returned in W/m^3/sr. It
-    counts the spectral lines in ``emission_lines`` only, so it leaves out
-    the continuum and any molecular absorption cross sections. For those,
-    use :func:`net_emission_coefficient` with a radius of zero.
+    This is the emission of an optically thin plasma: spectral lines, the
+    free-free and free-bound continuum, and any tabulated absorption cross
+    sections of molecules. It is the same as
+    :func:`net_emission_coefficient` with a radius of zero.
 
     Parameters
     ----------
     mix : LTE
         Plasma mixture object containing species and temperature information.
+    continuum : bool, optional
+        Include continuum emission (default True).
 
     Returns
     -------
@@ -148,7 +150,7 @@ def total_emission_coefficient(mix: "LTE") -> float:
     * :math:`\frac{1}{4 \pi}` is the solid angle, in :math:`\text{sr}`.
 
 
-    Then, the total emission coefficient is calculated by summing the
+    Then, the emission of the spectral lines is calculated by summing the
     contributions of each emission line of each species in the mixture,
     using equation 6 of chapter 20 of [Boulos2023]_.
 
@@ -160,7 +162,7 @@ def total_emission_coefficient(mix: "LTE") -> float:
     emission and the Boltzmann distribution for the population of excited
     states.
 
-    The total emission coefficient is finally given by the following
+    The emission coefficient of the lines is given by the following
     expression, expressing :math:`\nu_{u \ell}=\frac{c}{\lambda_{u \ell}}`:
 
     .. math::
@@ -172,7 +174,7 @@ def total_emission_coefficient(mix: "LTE") -> float:
 
     where:
 
-    * :math:`\varepsilon` is the total emission coefficient,
+    * :math:`\varepsilon` is the emission coefficient of the lines,
       in :math:`\text{W.m}^{-3}.sr^{-1}`,
     * :math:`h` is Planck's constant, in :math:`\text{J.s}`,
     * :math:`c` is the speed of light, in :math:`\text{m.s}^{-1}`,
@@ -188,17 +190,22 @@ def total_emission_coefficient(mix: "LTE") -> float:
     * :math:`\lambda_{ij}` is the wavelength of the transition,
       in :math:`\text{m}`.
 
+    To this is added the integral of :math:`\kappa'_\nu B_\nu` over all
+    frequencies, where :math:`\kappa'_\nu` is the absorption coefficient of
+    the continuum and of the tabulated cross sections (see
+    :func:`absorption_coefficient`, which also lists the approximations made).
+
     See Also
     --------
-    net_emission_coefficient : Includes continuum radiation and accounts for
-        self-absorption in plasma of a given size.
+    net_emission_coefficient : Accounts for self-absorption in plasma of a
+        given size.
     """
     # Calculate the number densities of species in the mixture.
     state = mix._equilibrium_state()
     nd = state.number_densities
 
-    # Initialize the total emission coefficient.
-    total_emission_coefficient = 0.0
+    # Initialize the emission coefficient of the lines.
+    line_emission = 0.0
 
     # Calculate the pre-constant of the emission line.
     line_pre_constant = u.h * u.c / (4 * u.pi)
@@ -218,15 +225,20 @@ def total_emission_coefficient(mix: "LTE") -> float:
         Qi = species.internal_partition_function(mix.T, 0)
 
         # Sum the contributions of this species' emission lines.
-        total_emission_coefficient += (
+        line_emission += (
             line_pre_constant
             * nv
             / Qi
             * (gA / wavelength @ numpy.exp(-beta * Ek))
         )
 
-    # Return the total emission coefficient.
-    return total_emission_coefficient
+    # Everything else has no lines to add up, so integrate it.
+    frequencies = _smooth_frequencies(mix)
+    kappa = _tabulated_absorption(mix, frequencies)
+    if continuum:
+        kappa += _continuum_absorption(mix, frequencies)
+    planck = numpy.exp(_log_planck_frequency(mix.T, frequencies))
+    return float(line_emission + trapezoid(kappa * planck, frequencies))
 
 
 @dataclass(frozen=True)
@@ -1434,10 +1446,8 @@ def spectral_emission_coefficient(
     return emission * u.c / wavelengths**2
 
 
-def _integration_frequencies(
-    mix: "LTE", lines: _SpectralLines, wing_cutoff: float
-) -> numpy.ndarray:
-    """Frequency grid for integrating over the whole spectrum, in Hz."""
+def _smooth_frequencies(mix: "LTE") -> numpy.ndarray:
+    """Frequency grid for everything except spectral lines, in Hz."""
     # Emission is negligible 40 kT above the highest ionisation energy.
     # Electrons have none, and some molecular ions list it as infinite.
     ionisation_energies = [
@@ -1457,10 +1467,20 @@ def _integration_frequencies(
                     (highest_energy + 40 * u.k_b * mix.T) / u.h,
                     _CONTINUUM_POINTS,
                 ),
-                _line_resolving_frequencies(lines, wing_cutoff),
                 *tables,
             ]
         )
+    )
+    return frequencies[frequencies >= _MIN_FREQUENCY]
+
+
+def _integration_frequencies(
+    mix: "LTE", lines: _SpectralLines, wing_cutoff: float
+) -> numpy.ndarray:
+    """Frequency grid for integrating over the whole spectrum, in Hz."""
+    frequencies = numpy.union1d(
+        _smooth_frequencies(mix),
+        _line_resolving_frequencies(lines, wing_cutoff),
     )
     return frequencies[frequencies >= _MIN_FREQUENCY]
 
@@ -1486,8 +1506,8 @@ def net_emission_coefficient(
         Plasma mixture object containing species and temperature information.
     radius : float or array_like
         Radius of the plasma, in m. A radius of zero gives the emission of an
-        optically thin plasma. Passing several radii at once costs little more
-        than passing one.
+        optically thin plasma, as :func:`total_emission_coefficient`. Passing
+        several radii at once costs little more than passing one.
     wing_cutoff : float, optional
         Each line contributes out to this many half widths from its centre.
         The default is 1000.
@@ -1522,18 +1542,24 @@ def net_emission_coefficient(
     if not numpy.all(numpy.isfinite(radius) & (radius >= 0)):
         raise ValueError("Radius must be finite and not negative.")
 
-    lines = _spectral_lines(mix)
-    frequencies = _integration_frequencies(mix, lines, wing_cutoff)
-    emission, kappa = _spectrum(
-        mix, frequencies, lines, wing_cutoff, continuum
-    )
-
-    result = numpy.array(
-        [
+    radii = radius.ravel()
+    result = numpy.empty(radii.shape)
+    thin = radii == 0
+    if thin.any():
+        # Without absorption the lines can be summed directly.
+        result[thin] = total_emission_coefficient(mix, continuum)
+    if not thin.all():
+        lines = _spectral_lines(mix)
+        frequencies = _integration_frequencies(mix, lines, wing_cutoff)
+        emission, kappa = _spectrum(
+            mix, frequencies, lines, wing_cutoff, continuum
+        )
+        result[~thin] = [
             trapezoid(emission * numpy.exp(-kappa * r), frequencies)
-            for r in radius.ravel()
+            for r in radii[~thin]
         ]
-    ).reshape(radius.shape)
+
+    result = result.reshape(radius.shape)
     return float(result) if result.ndim == 0 else result
 
 

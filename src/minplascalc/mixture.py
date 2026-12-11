@@ -1421,11 +1421,19 @@ class LTE:
         """Template method for electrical conductivity calculation."""
         return functions_transport.electrical_conductivity(self)
 
-    def calculate_total_emission_coefficient(self) -> float:
+    def calculate_total_emission_coefficient(
+        self, continuum: bool = True
+    ) -> float:
         r"""Calculate the LTE total emission coefficient of the plasma.
 
-        The total radiation emission coefficient of the plasma is returned in
-        :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
+        The emission of an optically thin plasma, from spectral lines, the
+        continuum and molecular cross sections; see
+        :func:`~minplascalc.functions_radiation.total_emission_coefficient`.
+
+        Parameters
+        ----------
+        continuum : bool, optional
+            Include continuum emission (default True).
 
         Returns
         -------
@@ -1433,7 +1441,7 @@ class LTE:
             Total radiation emission coefficient, in
             :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
         """
-        return functions_radiation.total_emission_coefficient(self)
+        return functions_radiation.total_emission_coefficient(self, continuum)
 
     def calculate_absorption_coefficient(
         self,

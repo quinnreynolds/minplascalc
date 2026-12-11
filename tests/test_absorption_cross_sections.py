@@ -99,9 +99,10 @@ def test_each_value_applies_to_the_nearest_wavelengths(tmp_path, plain):
 
 
 def test_thin_emission_follows_kirchhoffs_law(banded, plain, density):
-    added = banded.calculate_net_emission_coefficient(
-        0.0
-    ) - plain.calculate_net_emission_coefficient(0.0)
+    added = (
+        banded.calculate_total_emission_coefficient()
+        - plain.calculate_total_emission_coefficient()
+    )
 
     def planck(frequency):
         x = u.h * frequency / (u.k_b * T)

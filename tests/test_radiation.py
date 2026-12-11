@@ -37,7 +37,7 @@ def test_integrated_spectrum_matches_thin_emission(oxygen, T):
         wavelengths, continuum=False
     )
 
-    total = oxygen.calculate_total_emission_coefficient()
+    total = oxygen.calculate_total_emission_coefficient(continuum=False)
     assert lines.emission.sum() == pytest.approx(total, rel=1e-12)
     assert trapezoid(spectrum, wavelengths) == pytest.approx(total, rel=0.003)
 
@@ -301,14 +301,33 @@ def test_continuum_can_be_switched_off(oxygen):
     )
 
 
+@pytest.mark.parametrize("continuum", [True, False])
 @pytest.mark.parametrize("T", [3000, 10000, 25000])
-def test_net_emission_at_zero_radius_is_thin_line_emission(oxygen, T):
+def test_net_emission_at_zero_radius_is_total_emission(oxygen, T, continuum):
     oxygen.T = T
 
-    result = oxygen.calculate_net_emission_coefficient(0.0, continuum=False)
+    result = oxygen.calculate_net_emission_coefficient(
+        [0.0, 1e-3], continuum=continuum
+    )
 
-    expected = oxygen.calculate_total_emission_coefficient()
-    assert result == pytest.approx(expected, rel=0.005)
+    assert result[0] == oxygen.calculate_total_emission_coefficient(
+        continuum=continuum
+    )
+    assert result[1] < result[0]
+
+
+@pytest.mark.parametrize("continuum", [True, False])
+@pytest.mark.parametrize("T", [3000, 10000, 25000])
+def test_total_emission_matches_the_integrated_spectrum(oxygen, T, continuum):
+    """A vanishing radius integrates the spectrum instead of summing."""
+    oxygen.T = T
+
+    integrated = oxygen.calculate_net_emission_coefficient(
+        1e-15, continuum=continuum
+    )
+
+    total = oxygen.calculate_total_emission_coefficient(continuum=continuum)
+    assert integrated == pytest.approx(total, rel=0.005)
 
 
 def test_net_emission_at_zero_radius_includes_continuum(oxygen):

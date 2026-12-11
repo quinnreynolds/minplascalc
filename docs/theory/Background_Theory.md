@@ -309,13 +309,13 @@ Thermal radiation in plasmas is an extensive field of study on its own, and cove
 
 #### Total radiation emission coefficient
 
-To a good first approximation in the temperature ranges of interest to thermal plasma applications, the total emission from a plasma mixture can be assumed to be purely line radiation from transitions between excited states in the constituent species. This can be calculated simply by integrating over wavelengths between 0 and {math}`\infty` for each line in the emission spectrum for each species, and summing the results. Per Boulos et al, the formula for atomic species is:
+The total emission coefficient is the emission of an optically thin plasma. In the temperature ranges of interest to thermal plasma applications, most of it is usually line radiation from transitions between excited states of the atoms and ions. This can be calculated simply by integrating over wavelengths between 0 and {math}`\infty` for each line in the emission spectrum for each species, and summing the results. Per Boulos et al, the formula for atomic species is:
 
 $$ \\epsilon\_{tot} = \\frac{\\hbar c}{2} \\sum_j \\sum\_{L} \\frac{n_j g\_{j,L} A\_{L}^j}{Q_e^j \\lambda\_{j,L}} \\exp \\left( -\\frac{E\_{j,L}}{k_B T}\\right )$$
 
-Line wavelengths {math}`\lambda_{j,L}`, state degeneracies {math}`g_{j,L}`, transition probabilities {math}`A_L^j`, and energy levels {math}`E_{j,L}` are readily available for most elements in atomic spectroscopy databases. Similar expressions can be used for molecular species, but these can often be omitted as they are only present at very low plasma temperatures where the total emission is relatively small and some inaccuracy can be tolerated.
+Line wavelengths {math}`\lambda_{j,L}`, state degeneracies {math}`g_{j,L}`, transition probabilities {math}`A_L^j`, and energy levels {math}`E_{j,L}` are readily available for most elements in atomic spectroscopy databases.
 
-The total emission coefficient calculation is exposed to the user in the minplascalc API via a function call, and it is important to note that it only gives the value at LTE compositions.
+To the lines, minplascalc adds the continuum radiation and the radiation of any molecules with absorption cross sections, both described below, as the integral of {math}`\kappa'_\nu B_\nu` over all frequencies. The result is the same as the net emission coefficient at a radius of zero. As with the other properties, it applies to LTE compositions only.
 
 #### Spectral line absorption
 
@@ -441,7 +441,7 @@ Much of the radiation emitted by a plasma, particularly in the strong ultraviole
 \epsilon_N(T, R) = \int_0^\infty B_\nu(T) \, \kappa'_\nu \exp \left( -\kappa'_\nu R \right) d\nu
 ```
 
-With {math}`R = 0` this is the emission of an optically thin plasma, including continuum radiation. Even a radius of 0.1 mm can reduce it several fold.
+With {math}`R = 0` this is the emission of an optically thin plasma, the same as the total emission coefficient. Even a radius of 0.1 mm can reduce it several fold.
 
 ##### Comparison with published data
 
@@ -461,7 +461,7 @@ The two published calculations for nitrogen differ from each other by nearly a f
 
 **Results are only as good as the line data.** The comparisons above use line data from the NIST Atomic Spectra Database, which gives transition probabilities for very few Ar+ lines below 200 nm (10, against about 2000 in the calculated line lists of Kurucz). This is why argon is far too low above about 15000 K. Using Kurucz's Ar+ and Ar++ lines instead raises the result for pure argon at 20000 K, compared with Boulos et al, from 0.27 to 0.86 for an optically thin plasma, and from 0.49 to 0.86 at a radius of 2 mm. For argon with 1 % copper at 23000 K it raises the range from 0.11 to 0.44 up to 0.45 to 0.70, and using Kurucz's Cu+ and Cu++ lines as well raises it further, to 0.45 to 0.79. Up to 13000 K the two sources agree within a few percent. Check the line data of the important species before relying on results at high temperature.
 
-The comparisons above include no molecular radiation, so results are also too low where molecules are present, roughly below 8000 K for air.
+The comparisons above include no molecular radiation, so results are also too low where molecules are present, roughly below 8000 K for air. Adding the bands of NO and N{math}`_2` from ExoMol's line lists (see Molecular radiation) closes much of that gap: between 5000 K and 9000 K the net emission of air at a radius of 1 cm becomes 0.46 to 0.81 times that of Naghizadeh-Kashani et al, instead of 0.02 to 0.79. Adding their values for the band systems that these lists do not include (the Schumann-Runge system of O{math}`_2`, those of N{math}`_2^+` and the epsilon system of NO) would raise this to between 0.7 and 0.9. The remaining difference is partly because the NO bands here are weaker than theirs, and partly because their continuum includes molecular photo-absorption and radiative attachment. At 4000 K and below the two cannot be compared directly, because the NO list has infrared bands that are strong there and that they did not calculate.
 
 #### Frequency bands
 
