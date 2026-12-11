@@ -380,4 +380,22 @@ Much of the radiation emitted by a plasma, particularly in the strong ultraviole
 
 With {math}`R = 0` this is the emission of an optically thin plasma, including continuum radiation. Even a radius of 0.1 mm can reduce it several fold.
 
-For air at atmospheric pressure between 10000 K and 20000 K and radii up to 10 cm, minplascalc gives between 0.55 and 0.95 times the values of Naghizadeh-Kashani et al (2002), whose authors estimate their own accuracy as a factor of two. Molecular bands are not included, so results are too low where molecules are present, roughly below 8000 K for air.
+##### Comparison with published data
+
+At atmospheric pressure, compared with published calculations and measurements:
+
+| Plasma | Quantity | minplascalc / published |
+| --- | --- | --- |
+| Argon | Measured emission, 200 nm to 3500 nm, 10000 K to 25000 K, 1 and 2 atm (Evans and Tankin, in Menart et al, 1996) | 0.87 to 1.16 |
+| Nitrogen | Net emission, 1 mm to 20 mm, 10000 K to 20000 K (Boulos et al, 1994) | 0.90 to 1.22 |
+| Nitrogen | Net emission, up to 10 cm, 10000 K to 20000 K (Naghizadeh-Kashani et al, 2002) | 0.54 to 0.95 |
+| Oxygen | Net emission, up to 1 cm, 10000 K to 20000 K (Naghizadeh-Kashani et al, 2002) | 0.86 to 1.39 |
+| Air | Net emission, up to 10 cm, 10000 K to 20000 K (Naghizadeh-Kashani et al, 2002) | 0.55 to 0.95 |
+| Argon with 1 % copper | Net emission, up to 10 cm, 10000 K to 13000 K (Menart et al, 1996) | 0.66 to 1.00 |
+| Argon with 1 % copper | Net emission, up to 10 cm, 19000 K to 23000 K (Menart et al, 1996) | 0.11 to 0.73 |
+
+The two published calculations for nitrogen differ from each other by nearly a factor of two, and Naghizadeh-Kashani et al estimate their own accuracy as a factor of two. At large radii, much of the difference from their results arises because they treat most spectral lines as transparent, while minplascalc includes absorption by every line. For oxygen at a radius of 10 cm this gives 0.35 times their value at 10000 K.
+
+**Results are only as good as the line data.** The net emission of argon above about 15000 K is far too low, most likely because the Ar+ data used for these comparisons is incomplete in the far ultraviolet: it has about 300 lines, none with a wavelength below 72 nm, while Menart et al used about 7000. Check the line data of the important species before relying on results at high temperature.
+
+Molecular bands are not included, so results are also too low where molecules are present, roughly below 8000 K for air.
