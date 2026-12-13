@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `species.from_name()` now raises `ValueError` when the data file it finds
+  holds a species with a different name than requested. On case-insensitive
+  file systems, species that differ only in case (e.g. `Co` and `CO`) share a
+  file name, so one file could silently stand in for the other (#108).
 - Recover log-equilibrium stalls near electronic energy cutoffs by solving
   adjacent discrete branches and validating roots against the original model.
   The hard cutoff and equilibrium tolerance are unchanged; unresolved local

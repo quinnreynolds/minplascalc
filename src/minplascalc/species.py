@@ -1290,6 +1290,16 @@ def from_name(name: str) -> Monatomic | Diatomic | Polyatomic:
     -------
     species : Monatomic or Diatomic or Polyatomic
         A species object with the properties described in the data file.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no data file exists for the species.
+    ValueError
+        If the data file holds a species with a different name than
+        requested. This happens on case-insensitive file systems when two
+        species differ only in case, e.g. ``Co`` and ``CO``, so that one file
+        silently stands in for the other.
     """
     filename = SPECIES_PATH / (name + ".json")
 
@@ -1297,4 +1307,12 @@ def from_name(name: str) -> Monatomic | Diatomic | Polyatomic:
     if not filename.exists():
         raise FileNotFoundError(f"Species data file {filename} not found.")
 
-    return from_file(str(filename))
+    species = from_file(str(filename))
+    if species.name != name:
+        raise ValueError(
+            f"Species data file {filename} contains species "
+            f"{species.name!r}, not {name!r}. On a case-insensitive file "
+            f"system, species names that differ only in case cannot be "
+            f"told apart by their file names."
+        )
+    return species
