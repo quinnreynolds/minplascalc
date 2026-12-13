@@ -1297,4 +1297,11 @@ def from_name(name: str) -> Monatomic | Diatomic | Polyatomic:
     if not filename.exists():
         raise FileNotFoundError(f"Species data file {filename} not found.")
 
-    return from_file(str(filename))
+    species = from_file(filename)
+    # A case-insensitive filesystem may resolve the path to another species.
+    if species.name != name:
+        raise FileNotFoundError(
+            f"Species name {name!r} does not match {species.name!r} in "
+            f"{filename}. Species names are case-sensitive."
+        )
+    return species

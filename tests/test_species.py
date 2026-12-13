@@ -15,6 +15,25 @@ def monatomic_sample_species():
     return mpc.species.from_name("O+")
 
 
+@pytest.mark.parametrize(("name", "alias"), [("CO", "Co"), ("CO+", "Co+")])
+def test_from_name_rejects_case_alias(tmp_path, monkeypatch, name, alias):
+    # Reproduce a case-insensitive lookup on any filesystem: the alias
+    # path exists, but its data describe a different species.
+    source = mpc.species.SPECIES_PATH / f"{name}.json"
+    (tmp_path / f"{alias}.json").write_bytes(source.read_bytes())
+    monkeypatch.setattr(mpc.species, "SPECIES_PATH", tmp_path)
+
+    with pytest.raises(FileNotFoundError, match="case-sensitive"):
+        mpc.species.from_name(alias)
+
+
+@pytest.mark.parametrize("name", ["CO", "CO+"])
+def test_from_name_accepts_exact_name(name):
+    species = mpc.species.from_name(name)
+    assert species.name == name
+    assert species.stoichiometry == {"C": 1, "O": 1}
+
+
 def test_translational_partition_function(diatomic_sample_species):
     partition_function = (
         diatomic_sample_species.translational_partition_function(0)
