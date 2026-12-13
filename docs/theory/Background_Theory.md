@@ -223,11 +223,11 @@ $$C_2^{l=1}=\\frac{1}{2}, \\quad C_2^{l=2}=1, \\quad C_2^{l=3}=\\frac{7}{6}, \\q
 
 Calculation of the electron-neutral collision integral {math}`\theta_e` from first principles is an extremely complex process and requires detailed knowledge of quantum mechanical properties of the target species. The complexity also increases rapidly as the atomic mass of the target increases and multiple excited states become relevant. In light of this, minplascalc opts for a simple empirical formulation which can be fitted to experimental or theoretical data to obtain an estimate of the collision integral for the neutral species of interest. The momentum transfer cross section is written as a constant plus a sum of terms in the wave number {math}`k = m_r g / \\hbar`:
 
-$$ \\Omega\_{ej}^{(l)} \\approx D_1 + \\sum_i D_{2,i} k^{D_{3,i}} \\exp \\left( -D_{4,i} k^2 \\right) $$
+$$ \\Omega\_{ej}^{(l)} \\approx D_1 + \\sum_i D\_{2,i} k^{D\_{3,i}} \\exp \\left( -D\_{4,i} k^2 \\right) $$
 
 A single term is the minimal form; further terms follow resonances and minima, such as the Ramsauer-Townsend minimum of argon. In cases where insufficient data is available, a very crude hard sphere cross section approximation can be implemented by specifying only $D_1$. In all other cases, the parameters are fitted to momentum transfer cross section curves obtained from literature (for example, from the LXCat database). Performing the second collision integral integration step term by term then yields:
 
-$$\\theta_e = D_1 + \\sum_i \\frac{\\Gamma(s+2+D_{3,i}/2) D_{2,i} \\tau^{D_{3,i}}}{\\Gamma(s+2) \\left( D_{4,i} \\tau^2 + 1\\right) ^ {s+2+D_{3,i}/2}}, \\quad \\tau = \\frac{\\sqrt{2 m_r k_B T}}{\\hbar}$$
+$$\\theta_e = D_1 + \\sum_i \\frac{\\Gamma(s+2+D\_{3,i}/2) D\_{2,i} \\tau^{D\_{3,i}}}{\\Gamma(s+2) \\left( D\_{4,i} \\tau^2 + 1\\right) ^ {s+2+D\_{3,i}/2}}, \\quad \\tau = \\frac{\\sqrt{2 m_r k_B T}}{\\hbar}$$
 
 In the species files, `electron_cross_section` is either a single number (the hard sphere {math}`D_1`) or a list of {math}`1 + 3n` numbers {math}`[D_1, D_{2,1}, D_{3,1}, D_{4,1}, D_{2,2}, \\ldots]` in SI units.
 

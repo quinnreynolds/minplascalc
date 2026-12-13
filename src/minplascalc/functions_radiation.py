@@ -1559,8 +1559,8 @@ def net_emission_coefficient(
             for r in radii[~thin]
         ]
 
-    result = result.reshape(radius.shape)
-    return float(result) if result.ndim == 0 else result
+    shaped = result.reshape(radius.shape)
+    return float(shaped) if shaped.ndim == 0 else shaped
 
 
 def _mean_absorption(

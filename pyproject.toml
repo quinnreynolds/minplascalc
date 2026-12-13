@@ -30,7 +30,7 @@ dev = [
 
 [project]
 authors = [
-  {name = "Quinn Reynolds", email = "quinnr@mintek.co.za"}
+  { name = "Quinn Reynolds", email = "quinnr@mintek.co.za" }
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -50,11 +50,11 @@ dependencies = [
 description = "A simple set of tools for doing calculations of thermal plasma compositions relevant to metallurgical problems using Python 3"
 dynamic = ["version"]
 keywords = ["plasma", "gibbs", "composition"]
-license = {text = "GPLv3"}
+license = { text = "GPLv3" }
 name = "minplascalc"
 readme = "README.rst"
 requires-python = ">=3.11"
-urls = {"Homepage" = "https://github.com/quinnreynolds/minplascalc"}
+urls = { "Homepage" = "https://github.com/quinnreynolds/minplascalc" }
 
 [tool.hatch.build.targets.sdist]
 include = [
