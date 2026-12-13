@@ -161,8 +161,9 @@ class Species(BaseSpecies):
         multiplicity : float
             Spin multiplicity (2S + 1) of the ground state.
         effective_electrons : float | None
-            Effective number of electrons in valence shell,
-            per eq.6 of [Cambi1991]_ (only required for neutral species).
+            Effective number of electrons in valence shell, per eq.6 of
+            [Cambi1991]_ for atoms and eq.8 for molecules (only required for
+            neutral species).
         electron_cross_section : float | tuple[float, ...] | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
@@ -623,8 +624,10 @@ class Diatomic(Species):
         multiplicity : float
             Spin multiplicity (2S + 1) of the ground state.
         effective_electrons : float | None
-            Effective number of electrons, in valence shell, per eq.6 of
-            [Cambi1991]_ (only required for neutral species)
+            Effective number of electrons in valence shell, per eq.8 of
+            [Cambi1991]_ for molecules (only required for neutral species).
+            Calculated by ``n_effective_electrons_molecular`` in
+            :mod:`minplascalc.functions_transport`.
         electron_cross_section : float | tuple[float, ...] | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
@@ -952,8 +955,10 @@ class Polyatomic(Species):
         multiplicity : float
             Spin multiplicity (2S + 1) of the ground state.
         effective_electrons : float | None
-            Effective number of electrons in valence shell, per eq.6 of
-            [Cambi1991]_ (only required for neutral species)
+            Effective number of electrons in valence shell, per eq.8 of
+            [Cambi1991]_ for molecules (only required for neutral species).
+            Calculated by ``n_effective_electrons_molecular`` in
+            :mod:`minplascalc.functions_transport`.
         electron_cross_section : float | tuple[float, ...] | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).

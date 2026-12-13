@@ -121,11 +121,11 @@ def test_heat_capacity_complex(mixture_complex, x0, result, tol):
 @pytest.mark.parametrize(
     "T, P, result, tol",
     [
-        (MID_T, MID_P, 9.7707373124692715e-05, 1e-9),
-        (LOW_T, LOW_P, 4.7692984929475872e-05, 1e-9),
-        (HIGH_T, LOW_P, 1.4123464934312000e-04, 1e-9),
-        (LOW_T, HIGH_P, 4.7692984929348614e-05, 1e-9),
-        (HIGH_T, HIGH_P, 1.4101162926984635e-04, 1e-9),
+        (MID_T, MID_P, 9.875993575438349e-05, 1e-9),
+        (LOW_T, LOW_P, 4.8227790318552935e-05, 1e-9),
+        (HIGH_T, LOW_P, 0.00014246337441957389, 1e-9),
+        (LOW_T, HIGH_P, 4.8227790318779276e-05, 1e-9),
+        (HIGH_T, HIGH_P, 0.00014230043490073697, 1e-9),
     ],
 )
 def test_viscosity_simple(mixture_simple, T, P, result, tol):
@@ -140,9 +140,9 @@ def test_viscosity_simple(mixture_simple, T, P, result, tol):
 @pytest.mark.parametrize(
     "x0, result, tol",
     [
-        (LOW_X0, 1.2699613997787544e-04, 1e-9),
-        (MID_X0, 1.2435092204444808e-04, 1e-9),
-        (HIGH_X0, 1.2192724970350315e-04, 1e-9),
+        (LOW_X0, 0.00012896901780449265, 1e-9),
+        (MID_X0, 0.0001270676526396539, 1e-9),
+        (HIGH_X0, 0.00012509573253442156, 1e-9),
     ],
 )
 def test_viscosity_complex(mixture_complex, x0, result, tol):
@@ -156,11 +156,11 @@ def test_viscosity_complex(mixture_complex, x0, result, tol):
 @pytest.mark.parametrize(
     "T, P, result, tol",
     [
-        (MID_T, MID_P, 6.800857920705657e-01, 1e-5),
-        (LOW_T, LOW_P, 5.903704964428261e-02, 1e-7),
-        (HIGH_T, LOW_P, 2.4280416800390991e-01, 1e-5),
-        (LOW_T, HIGH_P, 5.9037026025524894e-02, 1e-7),
-        (HIGH_T, HIGH_P, 4.855691838684442e-01, 1e-5),
+        (MID_T, MID_P, 0.6847354671450147, 1e-5),
+        (LOW_T, LOW_P, 0.0598660164859746, 1e-7),
+        (HIGH_T, LOW_P, 0.24523620414386532, 1e-5),
+        (LOW_T, HIGH_P, 0.05986599277580009, 1e-7),
+        (HIGH_T, HIGH_P, 0.4893523179272991, 1e-5),
     ],
 )
 def test_thermal_conductivity_simple(mixture_simple, T, P, result, tol):
@@ -175,9 +175,9 @@ def test_thermal_conductivity_simple(mixture_simple, T, P, result, tol):
 @pytest.mark.parametrize(
     "x0, result, tol",
     [
-        (LOW_X0, 1.4006276613762003e-01, 1e-5),
-        (MID_X0, 1.1822894617782748e-01, 1e-5),
-        (HIGH_X0, 9.237671740729556e-02, 1e-5),
+        (LOW_X0, 0.14210672622542259, 1e-5),
+        (MID_X0, 0.12057663775431662, 1e-5),
+        (HIGH_X0, 0.09470836096345119, 1e-5),
     ],
 )
 def test_thermal_conductivity_complex(mixture_complex, x0, result, tol):

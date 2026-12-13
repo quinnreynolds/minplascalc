@@ -495,7 +495,100 @@ c_in = np.array(
 
 
 def n_effective_electrons(nint, nout):
+    r"""Effective number of electrons of an **atom**, eq. 6 of [Cambi1991]_.
+
+    Parameters
+    ----------
+    nint : float
+        Number of inner-shell (core) electrons, :math:`N_{int}`.
+    nout : float
+        Number of outer-shell electrons, :math:`N_{ext}`.
+
+    Returns
+    -------
+    float
+        Effective number of electrons :math:`N_{eff}`.
+
+    Notes
+    -----
+    .. math::
+
+        N_{eff} = N_{ext} \left[1 + \left(1 - \frac{N_{ext}}{N_{int}}\right)
+                  \left(\frac{N_{int}}{N_{int} + N_{ext}}\right)^2\right]
+
+    This formula is for atoms. For molecules use
+    :func:`n_effective_electrons_molecular`, which is eq. 8 of the same paper.
+    An atom with no inner electrons (H, He) has :math:`N_{eff} = N_{ext}`.
+
+    Examples
+    --------
+    Oxygen (1s2 core, 6 outer electrons) gives 5.25, as stored in the species
+    database:
+
+    >>> n_effective_electrons(2, 6)
+    5.25
+    """
+    if nint == 0:
+        return nout
     return nout * (1 + (1 - nout / nint) * (nint / (nout + nint)) ** 2)
+
+
+def n_effective_electrons_molecular(nbond, nnonbond):
+    r"""Effective number of electrons of a **molecule**, eq. 8 of [Cambi1991]_.
+
+    Parameters
+    ----------
+    nbond : float
+        Number of bond electrons, :math:`N_b`: the outer-shell electrons
+        involved in the bonds (twice the sum of the bond orders).
+    nnonbond : float
+        Number of nonbond outer-shell electrons, :math:`N_{nb}`: lone pairs
+        and other outer electrons not involved in the bonds.
+
+    Returns
+    -------
+    float
+        Effective number of electrons :math:`N_{eff}`.
+
+    Raises
+    ------
+    ValueError
+        If either number is negative, or if both are zero.
+
+    Notes
+    -----
+    .. math::
+
+        N_{eff} = N_t \left(1 - \frac{N_b N_{nb}}{N_t^2}\right)
+
+    where :math:`N_t = N_b + N_{nb}` is the number of outer-shell (valence)
+    electrons of the molecule. The remaining inner-shell electrons are
+    treated as part of a hard core and do not contribute. Cambi et al.
+    derived the formula for molecules made up of light atoms. It reduces to
+    :math:`N_{eff} = N_t` when there are no nonbond electrons (hydrocarbons)
+    or no bond electrons.
+
+    This is not the same as the atomic formula
+    :func:`n_effective_electrons`, which should not be used for molecules.
+
+    Examples
+    --------
+    The values given in Table VIII of [Cambi1991]_: O2 (double bond, two
+    lone pairs on each atom) and CO (or N2) with 10 valence electrons:
+
+    >>> round(n_effective_electrons_molecular(4, 8), 2)
+    9.33
+    >>> n_effective_electrons_molecular(6, 4)
+    7.6
+    >>> n_effective_electrons_molecular(8, 0)  # CH4
+    8.0
+    """
+    if nbond < 0 or nnonbond < 0:
+        raise ValueError("Numbers of electrons cannot be negative.")
+    nt = nbond + nnonbond
+    if nt == 0:
+        raise ValueError("A molecule needs at least one outer-shell electron.")
+    return nt * (1 - nbond * nnonbond / nt**2)
 
 
 def pot_parameters_neut_neut(
