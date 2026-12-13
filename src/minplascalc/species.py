@@ -11,6 +11,7 @@ from minplascalc.utils import get_path_to_data
 
 __all__ = [
     "SPECIES_PATH",
+    "species_filename",
     "from_file",
     "from_name",
     "Monatomic",
@@ -21,6 +22,33 @@ __all__ = [
 
 DATA_PATH = get_path_to_data()
 SPECIES_PATH = DATA_PATH / "species"
+
+
+def species_filename(name: str) -> str:
+    """Return the file name under which a species is stored in the database.
+
+    Species names are case-sensitive, and some differ only in case (``Co``,
+    cobalt, and ``CO``, carbon monoxide), but many file systems are not. To
+    keep file names unambiguous everywhere, each upper case letter in the name
+    is written as an underscore followed by the lower case letter, and all
+    other characters are unchanged. The result is all lower case, and since
+    species names contain no underscores the name can always be recovered.
+
+    Parameters
+    ----------
+    name : str
+        Name of the species, e.g. ``"SiO+"``.
+
+    Returns
+    -------
+    str
+        The file name, e.g. ``"_si_o+.json"``. ``"Co"`` gives ``"_co.json"``
+        and ``"CO"`` gives ``"_c_o.json"``.
+    """
+    encoded = "".join(
+        "_" + char.lower() if char.isupper() else char for char in name
+    )
+    return encoded + ".json"
 
 
 class BaseSpecies:
@@ -203,8 +231,9 @@ class Species(BaseSpecies):
         ----------
         datafile : str or Path, optional
             The file to which the output should be saved (full path). The
-            default is None in which case the Species' name attribute will be
-            used for the file name, and it will be saved to the cwd.
+            default is None in which case the file name is derived from the
+            Species' name attribute by :func:`species_filename`, and it will
+            be saved to the cwd.
         """
         # Underscore-prefixed attributes are derived caches (for example the
         # precomputed energy-level arrays) rather than species data, and are
@@ -214,7 +243,7 @@ class Species(BaseSpecies):
             for key, value in self.__dict__.items()
             if not key.startswith("_")
         }
-        path = datafile if datafile else self.name + ".json"
+        path = datafile if datafile else species_filename(self.name)
         with open(path, "w") as f:
             json.dump(data, f, indent=4)
 
@@ -1297,11 +1326,16 @@ def from_name(name: str) -> Monatomic | Diatomic | Polyatomic:
         If no data file exists for the species.
     ValueError
         If the data file holds a species with a different name than
-        requested. This happens on case-insensitive file systems when two
-        species differ only in case, e.g. ``Co`` and ``CO``, so that one file
-        silently stands in for the other.
+        requested, for example because the file has been misnamed or
+        replaced.
+
+    Notes
+    -----
+    Files are named by :func:`species_filename`, which keeps the names of
+    species that differ only in case (``Co`` and ``CO``) distinct on
+    case-insensitive file systems.
     """
-    filename = SPECIES_PATH / (name + ".json")
+    filename = SPECIES_PATH / species_filename(name)
 
     # Check if the file exists.
     if not filename.exists():
@@ -1311,8 +1345,6 @@ def from_name(name: str) -> Monatomic | Diatomic | Polyatomic:
     if species.name != name:
         raise ValueError(
             f"Species data file {filename} contains species "
-            f"{species.name!r}, not {name!r}. On a case-insensitive file "
-            f"system, species names that differ only in case cannot be "
-            f"told apart by their file names."
+            f"{species.name!r}, not {name!r}."
         )
     return species
