@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `functions_transport.n_effective_electrons_molecular(nbond, nnonbond)`, the
+  effective number of electrons of a molecule from eq. 8 of Cambi et al.
+  (1991). The existing `n_effective_electrons(nint, nout)` (eq. 6) is for
+  atoms only; it now also returns `nout` for atoms with no inner electrons
+  rather than dividing by zero.
 - `species.species_filename(name)`, which gives the file name under which a
   species is stored in the database.
 
@@ -27,6 +32,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `effective_electrons` of the neutral molecules O2, CO and SiO in the
+  species database were calculated with eq. 6 of Cambi et al. (1991), which is
+  for atoms, instead of eq. 8, which is for molecules (#107). They are now
+  9.333 (O2), 7.6 (CO) and 7.6 (SiO; outside the light-atom scope of the
+  paper, taken to have the same valence electrons and bonding as CO). With
+  these values the long-range constants of Table VIII of the paper are
+  reproduced to within 0.2%. Viscosity and thermal conductivity of mixtures
+  containing these species change by up to about 3%, mostly at low
+  temperature where neutral molecules dominate. Custom species files with
+  molecular `effective_electrons` calculated from eq. 6 should be updated.
 - `species.from_name()` now raises `ValueError` if the data file it finds holds
   a species with a different name than requested, rather than silently
   returning the wrong species (#108).
