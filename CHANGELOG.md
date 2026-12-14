@@ -37,11 +37,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`absorption_cross_sections` in species files), tabulated against
   wavelength and temperature, so that molecular bands and photo-absorption are
   included in the radiation calculations.
-- `functions_transport.n_effective_electrons_molecular(nbond, nnonbond)`, the
-  effective number of electrons of a molecule from eq. 8 of Cambi et al.
-  (1991). The existing `n_effective_electrons(nint, nout)` (eq. 6) is for
-  atoms only; it now also returns `nout` for atoms with no inner electrons
-  rather than dividing by zero.
 
 ### Changed
 
@@ -50,6 +45,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `calculate_net_emission_coefficient(0)`. Pass `continuum=False` to leave the
   continuum out, which for species without cross section tables gives the
   previous result.
+
+### Fixed
+
+- Correct documentation of the total emission coefficient: its units are
+  W/m^3/sr, and both it and the emission line data use the energy of the upper
+  level.
+
+## [1.1.2] - 2026-12-14
+
+### Added
+
+- `functions_transport.n_effective_electrons_molecular(nbond, nnonbond)`, the
+  effective number of electrons of a molecule from eq. 8 of Cambi et al.
+  (1991). The existing `n_effective_electrons(nint, nout)` (eq. 6) is for
+  atoms only; it now also returns `nout` for atoms with no inner electrons
+  rather than dividing by zero.
+- `species.species_filename(name)`, which gives the file name under which a
+  species is stored in the database.
+
+### Changed
+
+- Species data files are now named so that species whose names differ only in
+  case, such as `Co` (cobalt) and `CO` (carbon monoxide), no longer share a
+  file name on case-insensitive file systems (#108). Each upper case letter
+  in the name is written as an underscore and the lower case letter, so `CO`
+  is stored as `_c_o.json` and `Co` as `_co.json`. The bundled files are
+  renamed, and `species.from_name()` and the default file name of
+  `Species.to_file()` use the new names. Species names themselves are
+  unchanged. Species files that are added to the database folder by hand must
+  be renamed to match; `species.from_file()` accepts any path and is
+  unaffected.
 
 ### Fixed
 
@@ -63,6 +89,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   containing these species change by up to about 3%, mostly at low
   temperature where neutral molecules dominate. Custom species files with
   molecular `effective_electrons` calculated from eq. 6 should be updated.
+- `species.from_name()` now raises `ValueError` if the data file it finds holds
+  a species with a different name than requested, rather than silently
+  returning the wrong species (#108).
+
+## [1.1.1] - 2026-09-07
+
+### Fixed
+
 - Recover log-equilibrium stalls near electronic energy cutoffs by solving
   adjacent discrete branches and validating roots against the original model.
   The hard cutoff and equilibrium tolerance are unchanged; unresolved local
@@ -70,9 +104,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve the input temperature when equilibrium continuation fails, and
   bypass cutoff gaps at unrequested bootstrap or intermediate temperatures.
 - Handle equilibrium branch selection for mixtures without electronic levels.
-- Correct documentation of the total emission coefficient: its units are
-  W/m^3/sr, and both it and the emission line data use the energy of the upper
-  level.
 
 ## [1.1.0] - 2026-09-01
 

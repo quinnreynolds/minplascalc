@@ -25,7 +25,11 @@ FLAT = {
 
 
 def _co_data(table):
-    data = json.loads(get_path_to_data("species", "CO.json").read_text())
+    data = json.loads(
+        get_path_to_data(
+            "species", mpc.species.species_filename("CO")
+        ).read_text()
+    )
     if table is not None:
         data["absorption_cross_sections"] = table
     return data
