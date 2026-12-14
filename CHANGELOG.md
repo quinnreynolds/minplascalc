@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-14
+
 ### Added
 
 - `functions_transport.n_effective_electrons_molecular(nbond, nnonbond)`, the
@@ -45,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `species.from_name()` now raises `ValueError` if the data file it finds holds
   a species with a different name than requested, rather than silently
   returning the wrong species (#108).
+
+## [1.1.1] - 2026-09-07
+
+### Fixed
+
 - Recover log-equilibrium stalls near electronic energy cutoffs by solving
   adjacent discrete branches and validating roots against the original model.
   The hard cutoff and equilibrium tolerance are unchanged; unresolved local
