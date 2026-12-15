@@ -3,9 +3,9 @@
     "stoichiometry": {
         "O": 2
     },
-    "molar_mass": 0.031998261420090934,
+    "molar_mass": 0.031998261269,
     "charge_number": 1,
-    "polarisability": 8.67e-31,
+    "polarisability": 9.7e-31,
     "multiplicity": 2,
     "effective_electrons": null,
     "electron_cross_section": null,
@@ -14,10 +14,12 @@
     "ionisation_energy": Infinity,
     "sigma_s": 2,
     "g0": 4,
-    "w_e": 3.7835846788167674e-20,
+    "w_e": 3.78372373007288e-20,
     "b_e": 3.35967699232572e-23,
     "sources": [
-        "NIST Chemistry WebBook, NIST Standard Reference Database Number 69. PJ Linstrom and WG Mallard (Editors), National Institute of Standards and Technology, Gaithersburg MD., http://webbook.nist.gov/chemistry/, doi:10.18434/T4D303",
-        "TE Horton (1970). The Computation of Partition Functions and Thermochemistry Data for Atomic, Ionic, Diatomic, and Polyatomic Species, Technical Report 32-7425, NASA Jet Propulsion Laboratory, California Institute of Technology, 1970"
+        "NIST Physical Measurement Laboratory. Atomic Weights and Isotopic Compositions with Relative Atomic Masses, https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl. Retrieved 2026-12-13.",
+        "NIST Chemistry WebBook, SRD 69, https://webbook.nist.gov/chemistry/, pages 'Constants of diatomic molecules', 'Gas phase ion energetics data' and 'Vibrational and/or electronic energy levels' retrieved 2026-12-14.",
+        "Convention of the old minplascalc species files (minplascalc-data/species): molecular ions have dissociation_energy inf; cations have ionisation_energy inf (second ionisation is never reached); anions have ionisation_energy equal to the electron detachment energy (the electron affinity of the neutral molecule). Kept for the clean-start documents; confirmed by the user on 2026-12-14.",
+        "NIST Computational Chemistry Comparison and Benchmark Database, SRD 101, Release 22, calculated polarizabilities, https://cccbdb.nist.gov/polcalc1x.asp, retrieved 2026-12-14."
     ]
 }

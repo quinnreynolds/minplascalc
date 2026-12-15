@@ -114,9 +114,14 @@ def test_replacing_the_data_takes_effect():
 def test_cross_sections_are_saved_in_species_files(tmp_path):
     states = [_state(), {"statistical_weight": 5, "energy": 9 * EV}]
     _oxygen_atom(states).to_file(tmp_path / "with.json")
-    mpc.species.from_name("O").to_file(tmp_path / "without.json")
+    without = mpc.species.from_name("O")
+    without.photoionisation_cross_sections = None
+    without.to_file(tmp_path / "without.json")
 
     loaded = mpc.species.from_file(tmp_path / "with.json")
 
     assert loaded.photoionisation_cross_sections == states
-    assert "photoionisation" not in (tmp_path / "without.json").read_text()
+    assert (
+        '"photoionisation_cross_sections"'
+        not in (tmp_path / "without.json").read_text()
+    )

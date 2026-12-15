@@ -11,7 +11,10 @@ DENSITY = 1e23
 
 
 def _oxygen_atom():
-    return mpc.species.from_name("O")
+    """Load the oxygen atom without its own widths, so the estimate applies."""
+    species = mpc.species.from_name("O")
+    species.stark_widths = None
+    return species
 
 
 def _entry(species, line=0, temperatures=(10000,), widths=(2e-10,)):
@@ -44,8 +47,15 @@ def test_tabulated_width_replaces_the_estimate_for_its_line_only():
     species.stark_widths = [_entry(species, line=3)]
     hwhm = _hwhm(species)
 
-    assert hwhm[3] == pytest.approx(_expected_hwhm(species, 3, 2e-10))
-    others = np.arange(hwhm.size) != 3
+    # An entry belongs to every component of the line within the matching
+    # tolerance, which may be more than the one it was made from.
+    matched = rad._match_stark_widths(species)[0][0]
+    assert 3 in matched
+    for line in matched:
+        assert hwhm[line] == pytest.approx(
+            _expected_hwhm(species, line, 2e-10)
+        )
+    others = np.setdiff1d(np.arange(hwhm.size), matched)
     assert np.array_equal(hwhm[others], estimate[others])
 
 
@@ -134,15 +144,19 @@ def test_replacing_the_data_takes_effect():
 
 def test_tabulated_widths_reach_the_spectrum():
     mixture = mpc.mixture.lte_from_names(["O", "O+"], [1, 0], 12000, 101325)
-    before = rad._spectral_lines(mixture).lorentz_hwhm
     oxygen = mixture.species[0]
+    oxygen.stark_widths = None
+    before = rad._spectral_lines(mixture).lorentz_hwhm
 
     oxygen.stark_widths = [_entry(oxygen, widths=(5e-9,))]
     after = rad._spectral_lines(mixture).lorentz_hwhm
 
     changed = np.flatnonzero(~np.isclose(after, before, rtol=1e-12))
-    assert changed.size == 1
-    assert after[changed] > before[changed]
+    assert changed.size >= 1
+    assert np.array_equal(
+        changed, np.sort(rad._match_stark_widths(oxygen)[0][0])
+    )
+    assert np.all(after[changed] > before[changed])
 
 
 def test_widths_are_saved_in_species_files(tmp_path):
@@ -154,4 +168,4 @@ def test_widths_are_saved_in_species_files(tmp_path):
     loaded = mpc.species.from_file(tmp_path / "with.json")
 
     assert loaded.stark_widths == species.stark_widths
-    assert "stark_widths" not in (tmp_path / "without.json").read_text()
+    assert '"stark_widths"' not in (tmp_path / "without.json").read_text()

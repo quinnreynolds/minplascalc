@@ -26,7 +26,7 @@ def oxygen():
 @pytest.fixture(scope="module")
 def spectra(oxygen):
     """Frequencies, absorption coefficient and Planck function in each band."""
-    lines = rad._spectral_lines(oxygen)
+    lines = rad._spectral_lines(oxygen, 1e-9)
     grid = np.union1d(
         rad._integration_frequencies(oxygen, lines, 1000.0), EDGES
     )

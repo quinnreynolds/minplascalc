@@ -1,12 +1,12 @@
 {
     "name": "SiO+",
     "stoichiometry": {
-        "O": 1,
-        "Si": 1
+        "Si": 1,
+        "O": 1
     },
-    "molar_mass": 0.04408435642009093,
+    "molar_mass": 0.04408435505,
     "charge_number": 1,
-    "polarisability": 4.149e-30,
+    "polarisability": 4.223e-30,
     "multiplicity": 2,
     "effective_electrons": null,
     "electron_cross_section": null,
@@ -16,10 +16,13 @@
     "sigma_s": 1,
     "g0": 2,
     "w_e": 2.1791318279319545e-20,
-    "b_e": 1.3726345424803833e-23,
+    "b_e": 1.4255137487333903e-23,
     "sources": [
-        "RD Johnson III (ed). NIST Computational Chemistry Comparison and Benchmark Database, NIST Standard Reference Database Number 101 Release 22, May 2022, http://cccbdb.nist.gov/, DOI: http://doi.org/10.18434/T47C7Z",
-        "PJ Linstrom and WG Mallard (eds). NIST Chemistry WebBook, NIST Standard Reference Database Number 69, DOI: https://doi.org/10.18434/T4D303",
-        "G Venter, University of Cape Town, private communications 2024"
+        "NIST Physical Measurement Laboratory. Atomic Weights and Isotopic Compositions with Relative Atomic Masses, https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl. Retrieved 2026-12-13.",
+        "Value proposed by the assistant from standard spectroscopic assignments where no retrievable or curated source was available, and confirmed by the user in chat on 2026-12-14.",
+        "Convention of the old minplascalc species files (minplascalc-data/species): molecular ions have dissociation_energy inf; cations have ionisation_energy inf (second ionisation is never reached); anions have ionisation_energy equal to the electron detachment energy (the electron affinity of the neutral molecule). Kept for the clean-start documents; confirmed by the user on 2026-12-14.",
+        "Values carried over from the species files of the original minplascalc-data/species set, whose source was not recorded per value (the old notebooks cite a list of sources per species).",
+        "Zhu, G.-Z., Lao, G., Ho, C., Campbell, W. C., Hudson, E. R., High-resolution laser-induced fluorescence spectroscopy of 28Si16O+ and 29Si16O+ in a cryogenic buffer-gas cell, arXiv:2111.03832 (2021), Table 2, https://ar5iv.labs.arxiv.org/html/2111.03832 (read 2026-12-14).",
+        "NIST Computational Chemistry Comparison and Benchmark Database, SRD 101, Release 22, calculated polarizabilities, https://cccbdb.nist.gov/polcalc1x.asp, retrieved 2026-12-14."
     ]
 }

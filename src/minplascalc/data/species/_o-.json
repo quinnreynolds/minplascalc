@@ -3,22 +3,28 @@
     "stoichiometry": {
         "O": 1
     },
-    "molar_mass": 0.015999953579909066,
+    "molar_mass": 0.015999953504,
     "charge_number": -1,
-    "polarisability": 1.275e-30,
+    "polarisability": 4.593726e-30,
     "multiplicity": 2,
     "effective_electrons": null,
     "electron_cross_section": null,
     "emission_lines": [],
-    "ionisation_energy": 2.340780062274e-19,
+    "ionisation_energy": 2.340961063372696e-19,
     "energy_levels": [
         [
+            1.5,
+            0.0
+        ],
+        [
             0.5,
-            0
+            3.5185927135969655e-21
         ]
     ],
     "sources": [
-        "NIST Chemistry WebBook, NIST Standard Reference Database Number 69. PJ Linstrom and WG Mallard (Editors), National Institute of Standards and Technology, Gaithersburg MD., http://webbook.nist.gov/chemistry/, doi:10.18434/T4D303",
-        "TE Horton (1970). The Computation of Partition Functions and Thermochemistry Data for Atomic, Ionic, Diatomic, and Polyatomic Species, Technical Report 32-7425, NASA Jet Propulsion Laboratory, California Institute of Technology, 1970"
+        "NIST Physical Measurement Laboratory. Atomic Weights and Isotopic Compositions with Relative Atomic Masses, https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl. Retrieved 2026-12-13.",
+        "Laser photodetachment measurement of the electron affinity of atomic oxygen, Phys. Rev. A 32, 1890 (1985), doi:10.1103/PhysRevA.32.1890 (authors not verified): fine-structure splitting of the O- 2P term 177.13(5) cm^-1 and electron affinity 11784.645(6) cm^-1. Values as summarised in a web search on 2026-12-14, not read in the paper.",
+        "High-precision electron affinity of oxygen, Nature Communications (2022), doi:10.1038/s41467-022-33438-y (authors not verified): electron affinity of 16O 1.461 112 972(87) eV. Value as summarised in a web search on 2026-12-14, not read in the paper.",
+        "T. Gould and T. Bucko, C6 coefficients and dipole polarizabilities for all atoms and many ions in rows 1-6 of the periodic table, arXiv:1604.02751 (2016), Table 3 (static polarizabilities of cations, in a0^3), and its supporting information (references/ct6b00361_si_002.pdf), Table I (benchmark static polarizabilities) and ModelPGG_Scaled.dat in references/ct6b00361_si_001.zip (two-Lorentzian parameters of 'benchmark' dynamic polarizabilities; static value a1/w1^2 + a2/w2^2)."
     ]
 }

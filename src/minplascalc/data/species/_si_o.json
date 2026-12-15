@@ -1,30 +1,44 @@
 {
     "name": "SiO",
     "stoichiometry": {
-        "O": 1,
-        "Si": 1
+        "Si": 1,
+        "O": 1
     },
-    "molar_mass": 0.044084905,
+    "molar_mass": 0.04408490363,
     "charge_number": 0,
-    "polarisability": 3.962e-30,
+    "polarisability": 4.439e-30,
     "multiplicity": 1,
     "effective_electrons": 7.6,
-    "electron_cross_section": [
-        2.4197353805530404e-19,
-        0.0,
-        0.0,
-        0.0
-    ],
+    "electron_cross_section": {
+        "energy": [
+            1.6021766339999998e-22,
+            8.01088317e-21,
+            7.276948791986288e-20,
+            2.1030481454514463e-19,
+            4.8065299019999995e-17
+        ],
+        "cross_section": [
+            8.139219150475824e-18,
+            8.139219150475824e-18,
+            8.96011990372837e-19,
+            3.100372849309731e-19,
+            2.0507971648734157e-20
+        ]
+    },
     "emission_lines": [],
-    "dissociation_energy": 1.3251101756047297e-18,
+    "dissociation_energy": 1.318516067480202e-18,
     "ionisation_energy": 1.840900952466e-18,
     "sigma_s": 1,
     "g0": 1,
-    "w_e": 2.466272671803936e-20,
+    "w_e": 2.4662865769295475e-20,
     "b_e": 1.4436523891592904e-23,
     "sources": [
-        "RD Johnson III (ed). NIST Computational Chemistry Comparison and Benchmark Database, NIST Standard Reference Database Number 101 Release 22, May 2022, http://cccbdb.nist.gov/, DOI: http://doi.org/10.18434/T47C7Z",
-        "PJ Linstrom and WG Mallard (eds). NIST Chemistry WebBook, NIST Standard Reference Database Number 69, DOI: https://doi.org/10.18434/T4D303",
-        "G Venter, University of Cape Town, private communications 2024"
+        "NIST Physical Measurement Laboratory. Atomic Weights and Isotopic Compositions with Relative Atomic Masses, https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl. Retrieved 2026-12-13.",
+        "NIST Chemistry WebBook, SRD 69, https://webbook.nist.gov/chemistry/, pages 'Constants of diatomic molecules' and 'Gas phase ion energetics data' retrieved 2026-12-14.",
+        "NIST-JANAF Thermochemical Tables, SRD 13, M. W. Chase Jr., J. Phys. Chem. Ref. Data Monograph 9 (1998), https://janaf.nist.gov/, tables retrieved 2026-12-14.",
+        "NIST Computational Chemistry Comparison and Benchmark Database, SRD 101, Release 22, calculated polarizabilities, https://cccbdb.nist.gov/polcalc1x.asp, retrieved 2026-12-14.",
+        "R Cambi, D Cappelletti (1991). Generalized correlations in terms of polarizability for van der Waals interaction potential parameter calculations. Journal of Chemical Physics 95, 1852-1861. DOI: https://doi.org/10.1063/1.461035",
+        "GG Chernyi, SA Losev, SO Macheret, BV Potapkin. Physical and Chemical Processes in Gas Dynamics, Vol. 1, pp. 46-54 (polarisation, dipole and quadrupole models of the elastic electron-molecule cross section)",
+        "Dipole moment of SiO: NIST Computational Chemistry Comparison and Benchmark Database, SRD 101, Release 22, experimental values of electric dipole moments (debye) (https://cccbdb.nist.gov/xp1x.asp?prop=7), retrieved 2026-12-14. The page gives no source for the values."
     ]
 }
