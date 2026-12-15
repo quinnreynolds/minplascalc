@@ -16,6 +16,18 @@ def _mole_fractions(number_densities):
     return number_densities / number_densities.sum()
 
 
+# Temperatures at which a level of Si+ crosses the ionisation-lowered
+# continuum of the SiCO demo mixture. They depend on the species data, so
+# they move when the data are refreshed: find them again by scanning for
+# sign changes of the cutoff margin, then bisecting.
+#
+# Two consistent roots, one with the level and one without, at 1 atm. They
+# exist from 20862.04 K to 20862.22 K.
+TWO_BRANCH_TEMPERATURE = 20862.13
+# No consistent root at all at 100 atm, from 11901.285 K to 11901.365 K.
+GAP_TEMPERATURE = 11901.325
+
+
 @pytest.mark.parametrize("factory", [make_simple, make_sico])
 @pytest.mark.parametrize("temperature", [2000.0, 12000.0, 25000.0])
 def test_packed_thermodynamics_matches_species_evaluation(
@@ -188,7 +200,9 @@ def test_log_equilibrium_temperature_continuation(factory, descending):
             reference._calculate_composition_particle_numbers()
         )
         actual = _mole_fractions(path.states[index].number_densities)
-        assert actual == pytest.approx(expected, rel=2e-7, abs=3e-10)
+        # The solver tolerance is 1e-9, so a trace species such as O2 at
+        # 1000 K (2e-15 in the reference) may sit this far from it.
+        assert actual == pytest.approx(expected, rel=2e-7, abs=1e-9)
 
 
 @pytest.mark.parametrize("factory", [make_simple, make_sico])
@@ -212,7 +226,7 @@ def test_log_equilibrium_pressure_range(factory, pressure, descending):
 
 
 def test_log_equilibrium_selects_lower_gibbs_cutoff_branch():
-    temperature = 20862.0
+    temperature = TWO_BRANCH_TEMPERATURE
     system = LogEquilibriumSystem(make_sico(T=temperature))
     continued = system.solve_temperature_path(np.array([temperature])).states[
         0
@@ -335,21 +349,23 @@ def test_public_cold_continuation_reaches_requested_temperature():
 
 @pytest.mark.parametrize("warm", [False, True])
 def test_local_cutoff_gap_never_returns_inconsistent_root(warm):
-    mixture = make_sico(T=11850.0 if warm else 11900.0, P=10132500.0)
+    mixture = make_sico(
+        T=GAP_TEMPERATURE - 50.0 if warm else GAP_TEMPERATURE, P=10132500.0
+    )
     if warm:
         mixture.calculate_composition()
-        mixture.T = 11900.0
+        mixture.T = GAP_TEMPERATURE
 
     with pytest.raises(CutoffConvergenceError) as caught:
         mixture.calculate_composition()
 
     error = caught.value
     assert error.species_name == "Si+"
-    assert error.temperature == 11900.0
+    assert error.temperature == GAP_TEMPERATURE
     assert error.pressure == 10132500.0
     assert error.residual_norm > mixture.gfe_rtol
     assert error.attempted_branches == 2
-    assert mixture.T == 11900.0
+    assert mixture.T == GAP_TEMPERATURE
     assert mixture._LTE__log_equilibrium_result is None
     assert not mixture._LTE__isLTE
     # Failure must not poison the next point in a caller-managed sweep.
@@ -366,12 +382,12 @@ def test_temperature_path_restores_input_on_requested_cutoff_gap():
     system = LogEquilibriumSystem(mixture)
 
     with pytest.raises(CutoffConvergenceError):
-        system.solve_temperature_path(np.array([11900.0, 10000.0]))
+        system.solve_temperature_path(np.array([GAP_TEMPERATURE, 10000.0]))
 
     assert mixture.T == 10000.0
 
 
-@pytest.mark.parametrize("bootstrap", [11900.0, 12000.0])
+@pytest.mark.parametrize("bootstrap", [GAP_TEMPERATURE, 12000.0])
 def test_temperature_path_bypasses_unrequested_cutoff_gap(bootstrap):
     mixture = make_sico(T=11800.0, P=10132500.0)
     system = LogEquilibriumSystem(mixture)
