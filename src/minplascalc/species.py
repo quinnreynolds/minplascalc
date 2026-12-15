@@ -51,6 +51,27 @@ def species_filename(name: str) -> str:
     return encoded + ".json"
 
 
+def _describe_cross_section(cross_section: object) -> str:
+    """Return a short description of an ``electron_cross_section``."""
+    if isinstance(cross_section, dict):
+        try:
+            energy = cross_section["energy"]
+            return (
+                f"table of {len(energy)} points, "
+                f"{min(energy) / u.e:.3g} to {max(energy) / u.e:.3g} eV"
+            )
+        except (KeyError, TypeError, ValueError):
+            return "invalid table"
+    return str(cross_section)
+
+
+def _cross_section_text(species: object) -> str:
+    """Return the printable electron cross section data of a species."""
+    return _describe_cross_section(
+        getattr(species, "electron_cross_section", None)
+    )
+
+
 class BaseSpecies:
     def __init__(self):
         self.molar_mass: float
@@ -166,6 +187,7 @@ class Species(BaseSpecies):
         effective_electrons: float | None,
         electron_cross_section: float
         | tuple[float, float, float, float]
+        | dict[str, list[float]]
         | None,
         emission_lines: list[tuple[float, float, float]],
     ):
@@ -192,13 +214,18 @@ class Species(BaseSpecies):
             Effective number of electrons in valence shell, per eq.6 of
             [Cambi1991]_ for atoms and eq.8 for molecules (only required for
             neutral species).
-        electron_cross_section : float | tuple[float, ...] | None
+        electron_cross_section : float | tuple[float, ...] | dict | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
             Either a single constant value (a hard sphere), or a list of
             ``1 + 3n`` empirical fitting parameters
             ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
             described in :func:`~minplascalc.functions_transport.Qe`.
+            Alternatively a table of the momentum transfer cross section,
+            ``{"energy": [...], "cross_section": [...]}`` with the
+            electron energies in :math:`\text{J}` (ascending) and the
+            cross sections in :math:`\text{m}^2` (all positive), which is
+            integrated numerically instead.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains
@@ -273,6 +300,7 @@ class Monatomic(Species):
         effective_electrons: float | None,
         electron_cross_section: float
         | tuple[float, float, float, float]
+        | dict[str, list[float]]
         | None,
         emission_lines: list[tuple[float, float, float]],
         sources: list[str],
@@ -306,13 +334,18 @@ class Monatomic(Species):
             Effective number of electrons in valence shell, per eq.6 of
             [Cambi1991]_ (only required for neutral species).
             Could be None if not available.
-        electron_cross_section : float | tuple[float, ...] | None
+        electron_cross_section : float | tuple[float, ...] | dict | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
             Either a single constant value (a hard sphere), or a list of
             ``1 + 3n`` empirical fitting parameters
             ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
             described in :func:`~minplascalc.functions_transport.Qe`.
+            Alternatively a table of the momentum transfer cross section,
+            ``{"energy": [...], "cross_section": [...]}`` with the
+            electron energies in :math:`\text{J}` (ascending) and the
+            cross sections in :math:`\text{m}^2` (all positive), which is
+            integrated numerically instead.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains
@@ -425,7 +458,7 @@ class Monatomic(Species):
             f"Polarisability: {self.polarisability} m^3\n"
             f"Multiplicity: {self.multiplicity}\n"
             f"Effective valence electrons: {self.effective_electrons}\n"
-            f"Electron cross section data: {self.electron_cross_section}\n"
+            f"Electron cross section data: {_cross_section_text(self)}\n"
             f"Emission lines: {len(self.emission_lines)}"
         )
 
@@ -614,6 +647,7 @@ class Diatomic(Species):
         effective_electrons: float | None,
         electron_cross_section: float
         | tuple[float, float, float, float]
+        | dict[str, list[float]]
         | None,
         emission_lines: list[tuple[float, float, float]],
         sources: list[str],
@@ -657,13 +691,18 @@ class Diatomic(Species):
             [Cambi1991]_ for molecules (only required for neutral species).
             Calculated by ``n_effective_electrons_molecular`` in
             :mod:`minplascalc.functions_transport`.
-        electron_cross_section : float | tuple[float, ...] | None
+        electron_cross_section : float | tuple[float, ...] | dict | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
             Either a single constant value (a hard sphere), or a list of
             ``1 + 3n`` empirical fitting parameters
             ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
             described in :func:`~minplascalc.functions_transport.Qe`.
+            Alternatively a table of the momentum transfer cross section,
+            ``{"energy": [...], "cross_section": [...]}`` with the
+            electron energies in :math:`\text{J}` (ascending) and the
+            cross sections in :math:`\text{m}^2` (all positive), which is
+            integrated numerically instead.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains
@@ -747,7 +786,7 @@ class Diatomic(Species):
             f"Polarisability: {self.polarisability} m^3\n"
             f"Multiplicity: {self.multiplicity}\n"
             f"Effective valence electrons: {self.effective_electrons}\n"
-            f"Electron cross section data: {self.electron_cross_section}\n"
+            f"Electron cross section data: {_cross_section_text(self)}\n"
             f"Emission lines: {len(self.emission_lines)}"
         )
 
@@ -941,6 +980,7 @@ class Polyatomic(Species):
         effective_electrons: float | None,
         electron_cross_section: float
         | tuple[float, float, float, float]
+        | dict[str, list[float]]
         | None,
         emission_lines: list[tuple[float, float, float]],
         sources: list[str],
@@ -988,13 +1028,18 @@ class Polyatomic(Species):
             [Cambi1991]_ for molecules (only required for neutral species).
             Calculated by ``n_effective_electrons_molecular`` in
             :mod:`minplascalc.functions_transport`.
-        electron_cross_section : float | tuple[float, ...] | None
+        electron_cross_section : float | tuple[float, ...] | dict | None
             Cross section for elastic electron collisions, in math:`\text{m}^2`
             (only required for neutral species).
             Either a single constant value (a hard sphere), or a list of
             ``1 + 3n`` empirical fitting parameters
             ``[D1, D2, D3, D4, D2', D3', D4', ...]`` for ``n`` terms, as
             described in :func:`~minplascalc.functions_transport.Qe`.
+            Alternatively a table of the momentum transfer cross section,
+            ``{"energy": [...], "cross_section": [...]}`` with the
+            electron energies in :math:`\text{J}` (ascending) and the
+            cross sections in :math:`\text{m}^2` (all positive), which is
+            integrated numerically instead.
             Could be None if not available.
         emission_lines : list[tuple[float, float, float]]
             Radiation emission line data - each entry in the list contains
@@ -1079,7 +1124,7 @@ class Polyatomic(Species):
             f"Polarisability: {self.polarisability} m^3\n"
             f"Multiplicity: {self.multiplicity}\n"
             f"Effective valence electrons: {self.effective_electrons}\n"
-            f"Electron cross section data: {self.electron_cross_section}\n"
+            f"Electron cross section data: {_cross_section_text(self)}\n"
             f"Emission lines: {len(self.emission_lines)}"
         )
 

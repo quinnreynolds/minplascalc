@@ -191,3 +191,16 @@ def test_invalid_tabulated_electron_cross_section_is_rejected(bad):
     species.electron_cross_section = bad
     with pytest.raises(ValueError, match="electron cross section"):
         ft.Qe(species, 1, 1, 8000.0)
+
+
+def test_tabulated_cross_section_survives_a_file_round_trip(tmp_path):
+    species = _fresh_mixture(8000.0).species[0]
+    species.electron_cross_section = _table_like(
+        (2e-20, 2e-30, 1.0, 1e-20), n=30
+    )
+    expected = ft.Qe(species, 1, 2, 9000.0)
+    species.to_file(tmp_path / "table.json")
+    loaded = mpc.species.from_file(tmp_path / "table.json")
+    assert loaded.electron_cross_section == species.electron_cross_section
+    assert ft.Qe(loaded, 1, 2, 9000.0) == pytest.approx(expected, rel=1e-12)
+    assert "table of 30 points, 0.001 to 1e+03 eV" in str(loaded)

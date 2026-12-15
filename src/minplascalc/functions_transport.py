@@ -1256,6 +1256,27 @@ def Qe(species_i: "Species", l: int, s: int, T: float) -> float:
     (:math:`D_1` only) or a list of :math:`1 + 3n` numbers,
     :math:`[D_1, D_{2,1}, D_{3,1}, D_{4,1}, D_{2,2}, \ldots]`, in SI units.
 
+    ``electron_cross_section`` may instead be a table,
+    ``{"energy": [...], "cross_section": [...]}``, with ascending electron
+    energies in :math:`\text{J}` and positive cross sections in
+    :math:`\text{m}^2`. The Maxwell average
+
+    .. math::
+
+        \theta_e(T) = \int_0^\infty
+            \frac{x^{s+1} e^{-x}}{\Gamma(s+2)}\, Q(x k_B T)\, \mathrm{d}x
+
+    is then integrated numerically (trapezoid rule in :math:`\ln x`), with
+    :math:`Q` interpolated linearly in log-log. Below the first table point
+    :math:`Q` is held constant, and above the last point it continues as a
+    power law that falls with energy, using the slope of the last interval.
+    The table should therefore cover the energies that carry weight at the
+    temperatures of interest, roughly :math:`0.01\,k_B T` to
+    :math:`30\,k_B T`. For speed, the collision model precomputes
+    :math:`\theta_e` for each table on a temperature grid from 100 K to
+    :math:`3\times10^5` K and interpolates it with a cubic spline in
+    :math:`\ln T`; outside that range the integral is evaluated directly.
+
     References
     ----------
     TODO: Add references.
@@ -1273,7 +1294,7 @@ def Qe(species_i: "Species", l: int, s: int, T: float) -> float:
 
 
 def _electron_terms(
-    cross_section: "float | tuple[float, ...] | list[float] | None",
+    cross_section: "float | tuple[float, ...] | list[float] | dict | None",
 ) -> tuple[float, np.ndarray]:
     """Split ``electron_cross_section`` into its constant and its terms.
 
