@@ -4,26 +4,37 @@
         "C": 1,
         "O": 1
     },
-    "molar_mass": 0.028010145,
+    "molar_mass": 0.028010140821,
     "charge_number": 0,
     "polarisability": 1.953e-30,
     "multiplicity": 1,
     "effective_electrons": 7.6,
     "electron_cross_section": [
-        2.6463905876539567e-34,
-        4.108173839102651e-38,
-        1.966327114101665,
-        4.50755687711815e-20
+        2.5402443780944005e-20,
+        2.810512795523757e-86,
+        6.955121443313827,
+        8.098973785826527e-20,
+        5.580819337094056e-20,
+        0.018181603565781253,
+        1.5651554591595422e-21,
+        -5.637036809154096e-28,
+        0.9386400314933787,
+        4.999999999999999e-19
     ],
     "emission_lines": [],
-    "dissociation_energy": 1.7798487991502877e-18,
-    "ionisation_energy": 2.245291223722296e-18,
+    "dissociation_energy": 1.7797298485798797e-18,
+    "ionisation_energy": 2.2452903348876e-18,
     "sigma_s": 1,
     "g0": 1,
     "w_e": 4.3102186261230426e-20,
     "b_e": 3.836386155417607e-23,
     "sources": [
-        "NIST Chemistry WebBook, NIST Standard Reference Database Number 69. PJ Linstrom and WG Mallard (Editors), National Institute of Standards and Technology, Gaithersburg MD., http://webbook.nist.gov/chemistry/, doi:10.18434/T4D303",
-        "TE Horton (1970). The Computation of Partition Functions and Thermochemistry Data for Atomic, Ionic, Diatomic, and Polyatomic Species, Technical Report 32-7425, NASA Jet Propulsion Laboratory, California Institute of Technology, 1970"
+        "NIST Physical Measurement Laboratory. Atomic Weights and Isotopic Compositions with Relative Atomic Masses, https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl. Retrieved 2026-12-13.",
+        "NIST Chemistry WebBook, SRD 69, https://webbook.nist.gov/chemistry/, pages 'Constants of diatomic molecules' and 'Gas phase ion energetics data' retrieved 2026-12-14.",
+        "NIST-JANAF Thermochemical Tables, SRD 13, M. W. Chase Jr., J. Phys. Chem. Ref. Data Monograph 9 (1998), https://janaf.nist.gov/, tables retrieved 2026-12-14.",
+        "NIST Computational Chemistry Comparison and Benchmark Database, SRD 101, Release 22, list of experimental polarizabilities, https://cccbdb.nist.gov/pollistx.asp, retrieved 2026-12-14.",
+        "TN Olney, NM Cann, G Cooper, CE Brion, Absolute scale determination for photoabsorption spectra and the calculation of molecular properties using dipole sum-rules, Chem. Phys. 223 (1997) 59-98 doi:10.1016/S0301-0104(97)00145-6",
+        "R Cambi, D Cappelletti (1991). Generalized correlations in terms of polarizability for van der Waals interaction potential parameter calculations. Journal of Chemical Physics 95, 1852-1861. DOI: https://doi.org/10.1063/1.461035",
+        "IST-Lisbon database, www.lxcat.net, retrieved on July 10, 2024."
     ]
 }

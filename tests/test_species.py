@@ -26,7 +26,7 @@ def test_internal_partition_function(diatomic_sample_species):
     partition_function = diatomic_sample_species.internal_partition_function(
         300, 0
     )
-    assert partition_function == pytest.approx(4.921932)
+    assert partition_function == pytest.approx(4.921896)
 
 
 @pytest.mark.parametrize(
@@ -44,7 +44,7 @@ def test_monatomic_internal_energy(monatomic_sample_species, T, energy, tol):
 @pytest.mark.parametrize(
     "T, energy, tol",
     [
-        (1000, 5.381335e-20, 1e-26),
+        (1000, 5.3813372e-20, 1e-26),
         (25000, 1.208306e-18, 1e-24),
     ],
 )
