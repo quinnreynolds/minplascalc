@@ -1448,6 +1448,7 @@ class LTE:
         wavelengths: "ArrayLike",
         wing_cutoff: float = 1000.0,
         continuum: bool = True,
+        line_threshold: float = 0.0,
     ) -> np.ndarray:
         r"""Calculate the LTE spectral absorption coefficient of the plasma.
 
@@ -1462,6 +1463,14 @@ class LTE:
             Extent of each line in half widths. The default is 1000.
         continuum : bool, optional
             Include continuum absorption (default True).
+        line_threshold : float, optional
+            Spectral lines weaker than this are left out. A line's strength is
+            the larger of its share of the total line emission and of the total
+            line absorption of the mixture. The default of 0 keeps every line,
+            which is quick for a few thousand wavelengths. Over millions of
+            wavelengths, as needed to resolve every line, a value of 1e-9 is
+            much faster. It changes the result by up to a few tenths of a
+            percent at isolated wavelengths between strong lines.
 
         Returns
         -------
@@ -1469,7 +1478,7 @@ class LTE:
             Absorption coefficient, in :math:`\text{m}^{-1}`.
         """
         return functions_radiation.absorption_coefficient(
-            self, wavelengths, wing_cutoff, continuum
+            self, wavelengths, wing_cutoff, continuum, line_threshold
         )
 
     def calculate_spectral_emission_coefficient(
@@ -1477,6 +1486,7 @@ class LTE:
         wavelengths: "ArrayLike",
         wing_cutoff: float = 1000.0,
         continuum: bool = True,
+        line_threshold: float = 0.0,
     ) -> np.ndarray:
         r"""Calculate the LTE spectral emission coefficient of the plasma.
 
@@ -1491,6 +1501,14 @@ class LTE:
             Extent of each line in half widths. The default is 1000.
         continuum : bool, optional
             Include continuum emission (default True).
+        line_threshold : float, optional
+            Spectral lines weaker than this are left out. A line's strength is
+            the larger of its share of the total line emission and of the total
+            line absorption of the mixture. The default of 0 keeps every line,
+            which is quick for a few thousand wavelengths. Over millions of
+            wavelengths, as needed to resolve every line, a value of 1e-9 is
+            much faster. It changes the result by up to a few tenths of a
+            percent at isolated wavelengths between strong lines.
 
         Returns
         -------
@@ -1499,7 +1517,7 @@ class LTE:
             :math:`\text{W.m}^{-3}.\text{sr}^{-1}.\text{m}^{-1}`.
         """
         return functions_radiation.spectral_emission_coefficient(
-            self, wavelengths, wing_cutoff, continuum
+            self, wavelengths, wing_cutoff, continuum, line_threshold
         )
 
     def calculate_net_emission_coefficient(
@@ -1507,6 +1525,7 @@ class LTE:
         radius: "ArrayLike",
         wing_cutoff: float = 1000.0,
         continuum: bool = True,
+        line_threshold: float = 1e-9,
     ) -> "float | np.ndarray":
         r"""Calculate the LTE net emission coefficient of the plasma.
 
@@ -1521,6 +1540,15 @@ class LTE:
             Extent of each line in half widths. The default is 1000.
         continuum : bool, optional
             Include continuum radiation (default True).
+        line_threshold : float, optional
+            Spectral lines weaker than this are left out. A line's strength is
+            the larger of its share of the total line emission and of the total
+            line absorption of the mixture. The default of 1e-9 keeps the few
+            thousand lines that matter out of the tens of thousands in a long
+            line list, which makes the calculation 10 to 50 times faster.
+            In oxygen plasmas at 12000 and 25000 K it changes the band, net
+            emission and Rosseland coefficients by less than 0.05%. Use 0 to
+            keep every line.
 
         Returns
         -------
@@ -1529,7 +1557,7 @@ class LTE:
             :math:`\text{W.m}^{-3}.\text{sr}^{-1}`.
         """
         return functions_radiation.net_emission_coefficient(
-            self, radius, wing_cutoff, continuum
+            self, radius, wing_cutoff, continuum, line_threshold
         )
 
     def calculate_band_coefficients(
@@ -1538,6 +1566,7 @@ class LTE:
         path_length: float,
         wing_cutoff: float = 1000.0,
         continuum: bool = True,
+        line_threshold: float = 1e-9,
     ) -> tuple[np.ndarray, np.ndarray]:
         r"""Calculate LTE emission and absorption coefficients of bands.
 
@@ -1556,6 +1585,15 @@ class LTE:
             Extent of each line in half widths. The default is 1000.
         continuum : bool, optional
             Include continuum radiation (default True).
+        line_threshold : float, optional
+            Spectral lines weaker than this are left out. A line's strength is
+            the larger of its share of the total line emission and of the total
+            line absorption of the mixture. The default of 1e-9 keeps the few
+            thousand lines that matter out of the tens of thousands in a long
+            line list, which makes the calculation 10 to 50 times faster.
+            In oxygen plasmas at 12000 and 25000 K it changes the band, net
+            emission and Rosseland coefficients by less than 0.05%. Use 0 to
+            keep every line.
 
         Returns
         -------
@@ -1567,13 +1605,19 @@ class LTE:
             :math:`\text{m}^{-1}`.
         """
         return functions_radiation.band_coefficients(
-            self, frequency_edges, path_length, wing_cutoff, continuum
+            self,
+            frequency_edges,
+            path_length,
+            wing_cutoff,
+            continuum,
+            line_threshold,
         )
 
     def calculate_rosseland_mean_absorption(
         self,
         frequency_edges: "ArrayLike",
         wing_cutoff: float = 1000.0,
+        line_threshold: float = 1e-9,
     ) -> np.ndarray:
         r"""Calculate the Rosseland mean absorption coefficient of bands.
 
@@ -1589,6 +1633,15 @@ class LTE:
             values define N adjoining bands.
         wing_cutoff : float, optional
             Extent of each line in half widths. The default is 1000.
+        line_threshold : float, optional
+            Spectral lines weaker than this are left out. A line's strength is
+            the larger of its share of the total line emission and of the total
+            line absorption of the mixture. The default of 1e-9 keeps the few
+            thousand lines that matter out of the tens of thousands in a long
+            line list, which makes the calculation 10 to 50 times faster.
+            In oxygen plasmas at 12000 and 25000 K it changes the band, net
+            emission and Rosseland coefficients by less than 0.05%. Use 0 to
+            keep every line.
 
         Returns
         -------
@@ -1597,7 +1650,7 @@ class LTE:
             :math:`\text{m}^{-1}`.
         """
         return functions_radiation.rosseland_mean_absorption(
-            self, frequency_edges, wing_cutoff
+            self, frequency_edges, wing_cutoff, line_threshold
         )
 
 

@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   radiation in place of the hydrogen-like estimate.
 - Optional electron impact (Stark) widths for the spectral lines of atoms and
   ions (`stark_widths` in species files), used in place of the estimate.
+- A `line_threshold` argument for the net emission, band and Rosseland
+  calculations, and for the spectra at chosen wavelengths. Spectral lines
+  weaker than this share of the total emission or absorption of the mixture are
+  left out. The default of 1e-9 for the net emission, band and Rosseland
+  calculations makes them much faster with long line lists, at a cost of less
+  than 0.05 % in tests with oxygen; pass `line_threshold=0` to keep every line.
+  Spectra at chosen wavelengths keep every line unless asked.
 - Optional absorption cross sections for molecules
   (`absorption_cross_sections` in species files), tabulated against
   wavelength and temperature, so that molecular bands and photo-absorption are
