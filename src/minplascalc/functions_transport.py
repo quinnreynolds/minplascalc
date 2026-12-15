@@ -6,7 +6,8 @@ import numpy as np
 import scipy.linalg as scl  # type: ignore[import-untyped]
 from numba import njit  # type: ignore[import-untyped]
 from scipy import constants  # type: ignore[import-untyped]
-from scipy.special import gamma  # type: ignore[import-untyped]
+from scipy.interpolate import CubicSpline  # type: ignore[import-untyped]
+from scipy.special import gamma, gammaln  # type: ignore[import-untyped]
 
 from minplascalc import units as u
 
@@ -1255,6 +1256,27 @@ def Qe(species_i: "Species", l: int, s: int, T: float) -> float:
     (:math:`D_1` only) or a list of :math:`1 + 3n` numbers,
     :math:`[D_1, D_{2,1}, D_{3,1}, D_{4,1}, D_{2,2}, \ldots]`, in SI units.
 
+    ``electron_cross_section`` may instead be a table,
+    ``{"energy": [...], "cross_section": [...]}``, with ascending electron
+    energies in :math:`\text{J}` and positive cross sections in
+    :math:`\text{m}^2`. The Maxwell average
+
+    .. math::
+
+        \theta_e(T) = \int_0^\infty
+            \frac{x^{s+1} e^{-x}}{\Gamma(s+2)}\, Q(x k_B T)\, \mathrm{d}x
+
+    is then integrated numerically (trapezoid rule in :math:`\ln x`), with
+    :math:`Q` interpolated linearly in log-log. Below the first table point
+    :math:`Q` is held constant, and above the last point it continues as a
+    power law that falls with energy, using the slope of the last interval.
+    The table should therefore cover the energies that carry weight at the
+    temperatures of interest, roughly :math:`0.01\,k_B T` to
+    :math:`30\,k_B T`. For speed, the collision model precomputes
+    :math:`\theta_e` for each table on a temperature grid from 100 K to
+    :math:`3\times10^5` K and interpolates it with a cubic spline in
+    :math:`\ln T`; outside that range the integral is evaluated directly.
+
     References
     ----------
     TODO: Add references.
@@ -1263,13 +1285,16 @@ def Qe(species_i: "Species", l: int, s: int, T: float) -> float:
     --------
     - LXCat Database: http://www.lxcat.net/
     """
+    table = _electron_table(species_i.electron_cross_section)
+    if table is not None:
+        return _table_average_direct(table, s, T)
     D1, terms = _electron_terms(species_i.electron_cross_section)
     tau = np.sqrt(2 * u.m_e * u.k_b * T) / u.hbar
     return _electron_average(D1, terms, tau, s)
 
 
 def _electron_terms(
-    cross_section: "float | tuple[float, ...] | list[float] | None",
+    cross_section: "float | tuple[float, ...] | list[float] | dict | None",
 ) -> tuple[float, np.ndarray]:
     """Split ``electron_cross_section`` into its constant and its terms.
 
@@ -1306,6 +1331,139 @@ def _electron_average(
             / (gamma(s + 2) * (D4 * tau**2 + 1) ** barg)
         )
     return total
+
+
+# --- Tabulated electron-neutral cross sections ---------------------------
+#
+# ``electron_cross_section`` may also be a mapping
+# ``{"energy": [...], "cross_section": [...]}`` (SI: J and m^2, energy
+# ascending). The Maxwell average of order s,
+#
+#     theta_s(T) = int w_s(x) Q(x kT) d ln x,
+#     w_s = x^(s+2) exp(-x) / Gamma(s+2),
+#
+# is then integrated numerically. Q is interpolated linearly in log-log,
+# held constant below the first point and continued as a power law with the
+# slope of the last interval above the last point (never rising).
+
+#: Integration grid in ln x = ln(E / kT) for the quadrature.
+_X_LN = np.linspace(np.log(1e-3), np.log(160.0), 480)
+_LN_GAMMA_S2 = np.array([float(gammaln(s + 2)) for s in range(8)])
+_TABLE_T_GRID = np.geomspace(100.0, 3e5, 150)
+_SPLINE_CACHE: dict = {}
+_TABLE_MODE = "spline"  # or "quadrature"
+
+
+def _electron_table(
+    cross_section: object,
+) -> "tuple[np.ndarray, np.ndarray] | None":
+    """Return (ln E, ln Q) arrays for a tabulated cross section, else None."""
+    if not isinstance(cross_section, dict):
+        return None
+    try:
+        energy = np.asarray(cross_section["energy"], dtype=float)
+        q = np.asarray(cross_section["cross_section"], dtype=float)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("Invalid electron cross section data.") from error
+    if (
+        energy.ndim != 1
+        or energy.shape != q.shape
+        or energy.size < 2
+        or not np.all(np.diff(energy) > 0)
+        or energy[0] <= 0
+        or not np.all(q > 0)
+    ):
+        raise ValueError("Invalid electron cross section data.")
+    return np.log(energy), np.log(q)
+
+
+@njit
+def _log_q(log_e: np.ndarray, log_q: np.ndarray, n: int, y: float) -> float:
+    """Ln Q at ln E = y: log-log interpolation, constant below, power above."""
+    if y <= log_e[0]:
+        return log_q[0]
+    if y >= log_e[n - 1]:
+        slope = (log_q[n - 1] - log_q[n - 2]) / (log_e[n - 1] - log_e[n - 2])
+        return log_q[n - 1] + min(slope, 0.0) * (y - log_e[n - 1])
+    lo, hi = 0, n - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if log_e[mid] <= y:
+            lo = mid
+        else:
+            hi = mid
+    f = (y - log_e[lo]) / (log_e[hi] - log_e[lo])
+    return log_q[lo] + f * (log_q[hi] - log_q[lo])
+
+
+@njit
+def _quadrature_average(
+    log_e: np.ndarray,
+    log_q: np.ndarray,
+    n: int,
+    kt: float,
+    s: int,
+    x_ln: np.ndarray,
+    ln_gamma_s2: float,
+) -> float:
+    """Maxwell average of order s of a table, trapezoid rule in ln x."""
+    total = 0.0
+    last = x_ln.size - 1
+    ln_kt = np.log(kt)
+    for m in range(x_ln.size):
+        x = x_ln[m]
+        w = np.exp((s + 2) * x - np.exp(x) - ln_gamma_s2)
+        f = w * np.exp(_log_q(log_e, log_q, n, x + ln_kt))
+        if m == 0 or m == last:
+            f *= 0.5
+        total += f
+    return total * (x_ln[1] - x_ln[0])
+
+
+def _table_average_direct(table, s: int, T: float) -> float:
+    log_e, log_q = table
+    return _quadrature_average(
+        log_e,
+        log_q,
+        log_e.size,
+        u.k_b * T,
+        s,
+        _X_LN,
+        float(gammaln(s + 2)),
+    )
+
+
+def _spline_coefficients(log_e: np.ndarray, log_q: np.ndarray) -> np.ndarray:
+    """Cubic spline in ln T of ln(theta_s) for every s; cached per table."""
+    key = (log_e.tobytes(), log_q.tobytes())
+    if key not in _SPLINE_CACHE:
+        coefs = np.zeros((8, 4, _TABLE_T_GRID.size - 1))
+        for s in _S_VALUES:
+            theta = np.array(
+                [
+                    _table_average_direct((log_e, log_q), s, T)
+                    for T in _TABLE_T_GRID
+                ]
+            )
+            coefs[s] = CubicSpline(np.log(_TABLE_T_GRID), np.log(theta)).c
+        _SPLINE_CACHE[key] = coefs
+    return _SPLINE_CACHE[key]
+
+
+@njit
+def _spline_value(coefs: np.ndarray, grid: np.ndarray, y: float) -> float:
+    """Evaluate a piecewise cubic (scipy CubicSpline layout) at y."""
+    lo, hi = 0, grid.size - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if grid[mid] <= y:
+            lo = mid
+        else:
+            hi = mid
+    d = y - grid[lo]
+    return ((coefs[0, lo] * d + coefs[1, lo]) * d + coefs[2, lo]) * d + coefs[
+        3, lo
+    ]
 
 
 #: Largest energy-moment order with its own fit coefficients, per l.
@@ -1869,6 +2027,9 @@ def _qe_pair(species_neutral: "Species", T: float) -> dict[int, float]:
     ``Qe`` does not depend on l, so only the distinct s values are
     evaluated.
     """
+    table = _electron_table(species_neutral.electron_cross_section)
+    if table is not None:
+        return {s: _table_average_direct(table, s, T) for s in _S_VALUES}
     D1, terms = _electron_terms(species_neutral.electron_cross_section)
     tau = np.sqrt(2 * u.m_e * u.k_b * T) / u.hbar
     return {s: _electron_average(D1, terms, tau, s) for s in _S_VALUES}
@@ -2000,7 +2161,11 @@ class _CollisionModel:
         parsed = {}
         for i, sp in enumerate(species):
             cross_section = getattr(sp, "electron_cross_section", None)
-            if cross_section is not None and sp.charge_number == 0:
+            if (
+                cross_section is not None
+                and sp.charge_number == 0
+                and _electron_table(cross_section) is None
+            ):
                 parsed[i] = _electron_terms(cross_section)
         n_terms = max(
             (terms.shape[0] for _, terms in parsed.values()), default=0
@@ -2009,6 +2174,7 @@ class _CollisionModel:
         self.electron_constants = np.zeros(n)
         self.electron_terms = np.zeros((n, n_terms, 3))
         self.electron_gamma_ratios = np.zeros((n, n_terms, 8))
+        self._build_tables(species, n)
         self.resonant = np.zeros((n, n), dtype=np.bool_)
         self.resonant_parameters = np.zeros((n, n, 3))
 
@@ -2025,6 +2191,30 @@ class _CollisionModel:
             for j, species_j in enumerate(species):
                 self._describe_pair(i, species_i, j, species_j)
 
+    def _build_tables(self, species: tuple["Species", ...], n: int) -> None:
+        """Arrays for tabulated electron cross sections (see above)."""
+        tables = {}
+        for i, sp in enumerate(species):
+            cross_section = getattr(sp, "electron_cross_section", None)
+            table = _electron_table(cross_section)
+            if table is not None and sp.charge_number == 0:
+                tables[i] = table
+        width = max((t[0].size for t in tables.values()), default=2)
+        self.table_flags = np.zeros(n, dtype=np.bool_)
+        self.table_sizes = np.zeros(n, dtype=np.int64)
+        self.table_log_e = np.zeros((n, width))
+        self.table_log_q = np.zeros((n, width))
+        self.table_grid = np.log(_TABLE_T_GRID)
+        self.table_coefs = np.zeros((n, 8, 4, self.table_grid.size - 1))
+        self.table_use_spline = _TABLE_MODE == "spline"
+        for i, (log_e, log_q) in tables.items():
+            self.table_flags[i] = True
+            self.table_sizes[i] = log_e.size
+            self.table_log_e[i, : log_e.size] = log_e
+            self.table_log_q[i, : log_e.size] = log_q
+            if self.table_use_spline:
+                self.table_coefs[i] = _spline_coefficients(log_e, log_q)
+
     def _describe_pair(
         self,
         i: int,
@@ -2040,7 +2230,8 @@ class _CollisionModel:
         if species_i.name == "e" or species_j.name == "e":
             self.kinds[i, j] = _PAIR_ELECTRON_NEUTRAL
             neutral = species_j if species_i.name == "e" else species_i
-            _electron_terms(neutral.electron_cross_section)
+            if _electron_table(neutral.electron_cross_section) is None:
+                _electron_terms(neutral.electron_cross_section)
             return
 
         if z_i == 0 and z_j == 0:
@@ -2087,6 +2278,13 @@ class _CollisionModel:
             self.electron_constants,
             self.electron_terms,
             self.electron_gamma_ratios,
+            self.table_flags,
+            self.table_sizes,
+            self.table_log_e,
+            self.table_log_q,
+            self.table_grid,
+            self.table_coefs,
+            self.table_use_spline,
             self.resonant,
             self.resonant_parameters,
         )
@@ -2144,6 +2342,13 @@ def _collision_integrals_kernel(
     electron_constants: np.ndarray,
     electron_terms: np.ndarray,
     electron_gamma_ratios: np.ndarray,
+    table_flags: np.ndarray,
+    table_sizes: np.ndarray,
+    table_log_e: np.ndarray,
+    table_log_q: np.ndarray,
+    table_grid: np.ndarray,
+    table_coefs: np.ndarray,
+    table_use_spline: bool,
     resonant: np.ndarray,
     resonant_parameters: np.ndarray,
 ) -> np.ndarray:
@@ -2193,6 +2398,29 @@ def _collision_integrals_kernel(
                 tau = np.sqrt(2 * u.m_e * u.k_b * T) / u.hbar
                 for k in range(moments.shape[0]):
                     s = moments[k, 1]
+                    if table_flags[neutral]:
+                        ln_t = np.log(T)
+                        if (
+                            table_use_spline
+                            and ln_t >= table_grid[0]
+                            and ln_t <= table_grid[-1]
+                        ):
+                            values[k, i, j] = np.exp(
+                                _spline_value(
+                                    table_coefs[neutral, s], table_grid, ln_t
+                                )
+                            )
+                        else:
+                            values[k, i, j] = _quadrature_average(
+                                table_log_e[neutral],
+                                table_log_q[neutral],
+                                table_sizes[neutral],
+                                u.k_b * T,
+                                s,
+                                _X_LN,
+                                _LN_GAMMA_S2[s],
+                            )
+                        continue
                     total = electron_constants[neutral]
                     for m in range(electron_terms.shape[1]):
                         D2, D3, D4 = electron_terms[neutral, m]
