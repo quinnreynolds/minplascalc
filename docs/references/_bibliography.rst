@@ -75,6 +75,12 @@ Books
 .. [Boulos1994] M. I. Boulos, P. L. Fauchais, and E. Pfender; Thermal Plasmas:
   Fundamentals and Applications Volume 1. *Plenum Press*, New York NY, 1994.
 
+.. [Chernyi2002] G. G. Chernyi, S. A. Losev, S. O. Macheret, and B. V. Potapkin;
+   Physical and Chemical Processes in Gas Dynamics: Cross Sections and Rate Constants,
+   Volume I. Progress in Astronautics and Aeronautics, *American Institute of
+   Aeronautics and Astronautics*, 2002, pp. 46-54. ISBN 978-1-56347-518-4.
+   DOI: 10.2514/4.866661
+
 .. [Chapman1970] S. Chapman and T. G. Cowling. The Mathematical Theory of Non-Uniform
   Gases 3\ :sup:`ed`\, *Cambridge University Press*, Cambridge, United Kingdom, 1970.
 

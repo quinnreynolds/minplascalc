@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `functions_transport.electron_cross_section_chernyi(polarisability, dipole_moment)`, a utility which estimates the electron-neutral momentum
+  transfer cross section of a species with no measured or calculated data, using
+  the polarisation and dipole models of Chernyi et al. It returns a table for
+  the `electron_cross_section` of a species file.
 - Electron-neutral cross sections with several terms: `electron_cross_section` in
   species files may now be a list of `1 + 3n` parameters, a constant plus `n`
   terms of the form `D2 k^D3 exp(-D4 k^2)`. Files with a float or four

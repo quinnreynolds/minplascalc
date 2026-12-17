@@ -592,6 +592,145 @@ def n_effective_electrons_molecular(nbond, nnonbond):
     return nt * (1 - nbond * nnonbond / nt**2)
 
 
+def electron_cross_section_chernyi(
+    polarisability: float, dipole_moment: float = 0.0
+) -> dict[str, list[float]]:
+    r"""Estimate the electron cross section of a neutral species.
+
+    Estimate the elastic momentum transfer cross section for collisions between
+    electrons and a neutral atom or molecule from its polarisability and
+    permanent dipole moment, using the polarisation and dipole models described
+    by [Chernyi2002]_. This is a utility for preparing species data where no
+    measured or calculated cross section is available. minplascalc does not
+    call it itself.
+
+    Parameters
+    ----------
+    polarisability : float
+        Polarisability of the species, in m^3 (as in species data files).
+    dipole_moment : float, optional
+        Permanent electric dipole moment of the species, in C m (1 debye is
+        3.33564e-30 C m). Default is 0, for atoms and non-polar molecules.
+
+    Returns
+    -------
+    dict
+        The cross section as a table, ``{"energy": [...], "cross_section":
+        [...]}``, with electron energies in J and cross sections in m^2. It can
+        be used as the ``electron_cross_section`` of a species.
+
+    Raises
+    ------
+    ValueError
+        If the polarisability is not a positive number, or the dipole moment is
+        not a number that is zero or positive.
+
+    Notes
+    -----
+    The estimate is the larger of a polarisation part and a dipole part, at
+    each electron energy :math:`E`.
+
+    The polarisation (Langevin) part, for polarisability :math:`\alpha`, is
+
+    .. math::
+
+        Q_p = 2 \pi \sqrt{\frac{\alpha e^2}{8 \pi \varepsilon_0 E}}
+
+    It applies for energies above :math:`E_L = Ry \, a_0^3 / \alpha`, and
+    is held at its value at :math:`E_L` below that.
+
+    The dipole part, for a dipole moment :math:`D`, is the Born result
+
+    .. math::
+
+        Q_d = \frac{4 \pi D^2 a_0^2 E_h}{3 E}
+
+    for :math:`D < 0.4` (with :math:`D` in units of :math:`e a_0`, and
+    :math:`E_h` the Hartree energy), and Chernyi's fit
+
+    .. math::
+
+        Q_d = \frac{A}{E}, \quad
+        \log_{10} A = 0.87 + 2 \log_{10}(2.54 D) - \log_{10}^2(2.54 D)
+
+    for larger :math:`D` (with :math:`E` in eV and :math:`Q_d` in square
+    angstroms). It is held at its value at 0.05 eV below that energy.
+
+    Taking the larger of the two parts, and the two low-energy limits, are
+    choices made in minplascalc to get a usable curve over all energies.
+
+    Between these limits and the energies at which the two parts cross, the
+    estimate is a power law of the energy. The returned table has a point at
+    each of those energies, so minplascalc's log-log interpolation and
+    extrapolation of the table reproduce the estimate without further error.
+
+    This is a rough estimate, often only good to within a factor of two. It
+    does not describe resonances or Ramsauer-Townsend minima, so it is a poor
+    choice for the noble gases and for molecules with strong shape resonances.
+    Use measured or calculated cross sections where they exist.
+
+    Examples
+    --------
+    Silicon monoxide, with a polarisability of 4.4 cubic angstroms and a dipole
+    moment of 3.1 debye:
+
+    >>> table = electron_cross_section_chernyi(4.4e-30, 3.1 * 3.33564e-30)
+    >>> sorted(table)
+    ['cross_section', 'energy']
+    """
+    if not (np.isfinite(polarisability) and polarisability > 0):
+        raise ValueError("The polarisability must be a positive number.")
+    if not (np.isfinite(dipole_moment) and dipole_moment >= 0):
+        raise ValueError(
+            "The dipole moment must be zero or a positive number."
+        )
+
+    hartree = constants.physical_constants["Hartree energy"][0]
+    ev = constants.electron_volt
+
+    # Each part is coefficient * E^power above its limit, constant below it.
+    langevin = 2 * u.pi * np.sqrt(ke * polarisability * u.e**2 / 2)
+    langevin_limit = 0.5 * hartree * a0**3 / polarisability
+
+    dipole = 0.0
+    dipole_limit = 0.05 * ev
+    d = dipole_moment / (u.e * a0)
+    if 0 < d < 0.4:
+        dipole = 4 * u.pi * d**2 * a0**2 * hartree / 3
+    elif d >= 0.4:
+        x = np.log10(2.54 * d)
+        dipole = 10 ** (0.87 + 2 * x - x**2) * 1e-20 * ev
+
+    nodes = {langevin_limit}
+    if dipole > 0:
+        nodes.add(dipole_limit)
+        # Where the parts cross, with both falling or with one of them held.
+        both = (dipole / langevin) ** 2
+        if both > max(langevin_limit, dipole_limit):
+            nodes.add(both)
+        dipole_held = (langevin * dipole_limit / dipole) ** 2
+        if langevin_limit < dipole_held < dipole_limit:
+            nodes.add(dipole_held)
+        langevin_held = dipole * np.sqrt(langevin_limit) / langevin
+        if dipole_limit < langevin_held < langevin_limit:
+            nodes.add(langevin_held)
+    # Outer points, so that the table's extrapolation follows the estimate.
+    nodes.update(
+        {min(1e-3 * ev, min(nodes) / 2), max(300 * ev, 2 * max(nodes))}
+    )
+
+    energy = np.array(sorted(nodes))
+    cross_section = langevin / np.sqrt(np.maximum(energy, langevin_limit))
+    if dipole > 0:
+        cross_section = np.maximum(
+            cross_section, dipole / np.maximum(energy, dipole_limit)
+        )
+    return {
+        "energy": energy.tolist(),
+        "cross_section": cross_section.tolist(),
+    }
+
+
 def pot_parameters_neut_neut(
     species_i: "Species", species_j: "Species"
 ) -> tuple[float, float]:
