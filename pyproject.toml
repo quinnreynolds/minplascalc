@@ -64,6 +64,9 @@ include = [
 ]
 packages = ["src/minplascalc"]
 
+[tool.hatch.build.targets.sdist.force-include]
+"DATA_SOURCES.md" = "DATA_SOURCES.md"
+
 [tool.hatch.metadata]
 allow-direct-references = true
 
